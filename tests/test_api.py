@@ -173,3 +173,61 @@ def test_delete_account(users):
     assert c.delete("/api/me").status_code == 200
     r = TestClient(app).post("/api/auth/login", json={"email": "del@test.kg", "password": "secret123"})
     assert r.status_code == 401
+
+
+def test_demo_login():
+    c = TestClient(app)
+    assert c.post("/api/auth/demo").status_code == 200
+    L = c.get("/api/party").json()
+    assert len(L["members"]) == 3 and L["compat"]["score"] is not None   # готовая пати на троих
+    assert len(L["pending"]) == 1                                          # и одна заявка
+    pid = L["party"]["id"]
+    assert len(c.get(f"/api/chat?channel=party:{pid}").json()["items"]) >= 3
+    # песочница не видна другим людям в поиске
+    other = TestClient(app); other.post("/api/auth/demo")
+    me = c.get("/api/me").json()["user"]
+    names = {p["id"] for p in other.get("/api/people", params={"limit": 500}).json()["items"]}
+    assert me["id"] not in names
+
+
+def test_notifications_and_telegram(monkeypatch):
+    from server import notify
+    a, b = register("Колокол", "bell-a@test.kg"), register("Звонок", "bell-b@test.kg")
+    a.post("/api/parties", json={"name": "Звонари", "size_max": 3})
+    assert a.post("/api/party/invite", json={"user_id": b.uid}).json()["status"] == "invited"
+    cnt = b.get("/api/notifications/count").json()
+    assert cnt["total"] == 1 and cnt["party"] == 1
+    item = b.get("/api/notifications").json()["items"][0]
+    assert item["kind"] == "party_invite" and item["params"]["party"] == "Звонари"
+    # открыл страницу пати — уведомление прочитано
+    b.post("/api/notifications/read", params={"link": "#/party"})
+    assert b.get("/api/notifications/count").json()["total"] == 0
+    # принял приглашение — лидер узнаёт; сообщения в чате пати не спамят: одно непрочитанное на чат
+    inv = b.get("/api/party").json()["invites"][0]
+    b.post(f"/api/party-invites/{inv['id']}/accept")
+    assert a.get("/api/notifications").json()["items"][0]["kind"] == "party_joined"
+    pid = a.get("/api/party").json()["party"]["id"]
+    for text in ("привет", "как дела", "смотрим квартиры?"):
+        b.post(f"/api/chat?channel=party:{pid}", json={"body": text})
+    assert a.get("/api/notifications/count").json()["chat"] == 1
+
+    # Telegram: без токена выключен, чужой webhook отклоняется
+    assert b.get("/api/telegram").json() == {"enabled": False}
+    assert TestClient(app).post("/api/telegram/webhook", json={}).status_code == 403
+    # с токеном: /start <код> привязывает аккаунт, уведомление уходит в бота
+    sent = []
+    monkeypatch.setattr(notify, "TOKEN", "test-token")
+    monkeypatch.setattr(notify, "WEBHOOK_SECRET", "s3cret")
+    monkeypatch.setattr(notify, "_bot_name", "koshuna_test_bot")
+    monkeypatch.setattr(notify, "send_tg", lambda chat_id, text, markup=None: sent.append((chat_id, text)))
+    st = b.get("/api/telegram").json()
+    assert st["enabled"] and not st["linked"] and st["link"].startswith("https://t.me/koshuna_test_bot?start=")
+    code = st["link"].split("start=")[1]
+    hdr = {"X-Telegram-Bot-Api-Secret-Token": "s3cret"}
+    assert TestClient(app).post("/api/telegram/webhook", headers=hdr,
+                                json={"message": {"chat": {"id": 777}, "text": f"/start {code}"}}).status_code == 200
+    assert b.get("/api/telegram").json()["linked"]
+    a.post(f"/api/chat?channel=party:{pid}", json={"body": "в субботу смотрим 2к"})
+    assert any(chat == "777" and "Колокол" in text for chat, text in sent)
+    TestClient(app).post("/api/telegram/webhook", headers=hdr, json={"message": {"chat": {"id": 777}, "text": "/stop"}})
+    assert not b.get("/api/telegram").json()["linked"]

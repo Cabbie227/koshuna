@@ -1,5 +1,8 @@
-# Render Blueprint: один бесплатный веб-сервис из Dockerfile.
+# Render Blueprint: бесплатный веб-сервис из Dockerfile + бесплатная база PostgreSQL.
 # Render сам пересобирает сайт после каждого git push в main.
+# База живёт отдельно от сайта: аккаунты, пати и чаты не стираются при перезапуске.
+# Адрес базы с паролем Render передаёт сайту сам (DATABASE_URL) — в репозитории его нет.
+# Важно: бесплатная база Render работает 30 дней с момента создания.
 services:
   - type: web
     name: koshuna
@@ -10,3 +13,16 @@ services:
     envVars:
       - key: KOSHUNA_MODERATORS   # почты модераторов через запятую — вводится в панели Render
         sync: false
+      - key: TELEGRAM_BOT_TOKEN   # токен бота от @BotFather — вводится в панели Render; без него бот просто выключен
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: koshuna-db
+          property: connectionString
+
+databases:
+  - name: koshuna-db
+    plan: free
+    region: frankfurt
+    databaseName: koshuna
+    user: koshuna

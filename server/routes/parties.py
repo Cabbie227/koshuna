@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from models import party as party_ai
 from server import auth, db
+from server.notify import notify, notify_many
 from server.schemas import LidIn, PartyIn, UserRef, VoteIn
 from server.state import (engine, friend_ids, listing_by_lid, listing_json, party_member_ids, party_of, public_user,
                           users_df)
@@ -148,7 +149,7 @@ def suggest_people(user=Depends(auth.current_user)):
     """ИИ: кого позвать, чтобы совместимость пати выросла сильнее всего."""
     p = _my_party(user)
     members = _members_df(p["id"])
-    cand = users_df("is_banned = 0 AND id NOT IN (SELECT user_id FROM party_members)")
+    cand = users_df("is_banned = 0 AND (email IS NULL OR email NOT LIKE '%@demo.koshuna.kg') AND id NOT IN (SELECT user_id FROM party_members)")
     if p["university"]:  # сначала свой вуз и соседние районы — так ближе к реальности
         cand = cand.assign(_same=(cand.university == p["university"])).sort_values("_same", ascending=False)
     # сначала настоящие люди (их можно позвать), потом демо-профили — чтобы было видно, как работает ИИ
@@ -180,10 +181,12 @@ def invite(body: UserRef, user=Depends(auth.current_user)):
     if req:  # человек сам просился — приглашение = согласие
         db.ex("UPDATE party_invites SET status='accepted' WHERE id=?", (req["id"],))
         _join(p["id"], other["id"])
+        notify(other["id"], "party_accepted", {"party": p["name"]}, "#/party")
         return {"status": "joined"}
     db.ex("INSERT INTO party_invites (party_id, user_id, kind, from_id) VALUES (?, ?, 'invite', ?) "
           "ON CONFLICT(party_id, user_id, kind) DO UPDATE SET status='pending', from_id=excluded.from_id",
           (p["id"], other["id"], user["id"]))
+    notify(other["id"], "party_invite", {"party": p["name"], "who": user["name"]}, "#/party")
     return {"status": "invited"}
 
 
@@ -198,6 +201,8 @@ def request_join(pid: int, user=Depends(auth.current_user)):
         raise HTTPException(409, "Вы уже в пати")
     db.ex("INSERT INTO party_invites (party_id, user_id, kind, from_id) VALUES (?, ?, 'request', ?) "
           "ON CONFLICT(party_id, user_id, kind) DO UPDATE SET status='pending'", (pid, user["id"], user["id"]))
+    if p["leader_id"]:
+        notify(p["leader_id"], "party_request", {"party": p["name"], "who": user["name"]}, "#/party")
     return {"status": "requested"}
 
 
@@ -216,6 +221,11 @@ def answer_invite(iid: int, action: str, user=Depends(auth.current_user)):
         raise HTTPException(403, "Заявки принимает лидер пати")
     if action == "accept":
         _join(p["id"], inv["user_id"])
+        if inv["kind"] == "request":  # лидер принял заявку — сообщаем тому, кто просился
+            notify(inv["user_id"], "party_accepted", {"party": p["name"]}, "#/party")
+        else:  # человек принял приглашение — сообщаем остальным в пати
+            notify_many(party_member_ids(p["id"]), "party_joined", {"party": p["name"], "who": user["name"]}, "#/party",
+                        skip=user["id"])
     db.ex("UPDATE party_invites SET status = ? WHERE id = ?", ("accepted" if action == "accept" else "declined", iid))
     return {"ok": True}
 
@@ -284,14 +294,14 @@ def share_option(body: LidIn, user=Depends(auth.current_user)):
     p = _my_party(user)
     if listing_by_lid(body.lid) is None:
         raise HTTPException(404, "Объявление не найдено")
-    db.ex("INSERT OR IGNORE INTO party_listings (party_id, lid, added_by) VALUES (?, ?, ?)", (p["id"], body.lid, user["id"]))
+    db.ex("INSERT INTO party_listings (party_id, lid, added_by) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", (p["id"], body.lid, user["id"]))
     return {"ok": True}
 
 
 @router.post("/party/vote")
 def vote(body: VoteIn, user=Depends(auth.current_user)):
     p = _my_party(user)
-    db.ex("INSERT OR IGNORE INTO party_listings (party_id, lid, added_by) VALUES (?, ?, ?)", (p["id"], body.lid, user["id"]))
+    db.ex("INSERT INTO party_listings (party_id, lid, added_by) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", (p["id"], body.lid, user["id"]))
     if body.vote == 0:
         db.ex("DELETE FROM party_votes WHERE party_id=? AND lid=? AND user_id=?", (p["id"], body.lid, user["id"]))
     else:
@@ -306,4 +316,6 @@ def choose(body: LidIn, user=Depends(auth.current_user)):
     p = _my_party(user)
     _leader_only(p, user)
     db.ex("UPDATE parties SET chosen_lid = ? WHERE id = ?", (body.lid or None, p["id"]))
+    if body.lid:
+        notify_many(party_member_ids(p["id"]), "home_chosen", {"party": p["name"]}, "#/party/homes", skip=user["id"])
     return {"ok": True}

@@ -4,7 +4,7 @@
 PAGES.people = async function (scope = "all") {
   view.innerHTML = `
   <div class="section-head"><div><h2>${t("Люди")}</h2><p class="muted small">${t("Процент — совместимость с тобой по анкете (ИИ). Учитываются и твои фильтры пола и возраста, если ты их включил.")}</p></div>
-    <input id="q" type="search" placeholder="🔎 ${t("Поиск по имени")}" style="max-width:260px"></div>
+    <input id="q" type="search" placeholder="${t("Поиск по имени")}" style="max-width:260px"></div>
   <div class="seg">${[["all", "Все"], ["uni", "Мой вуз"], ["no_party", "Без пати"], ["friends", "Друзья"]].map(([s, l]) =>
     `<a class="${s === scope ? "on" : ""}" href="#/people/${s}">${t(l)}</a>`).join("")}</div>
   <div id="friend-reqs"></div>
@@ -19,7 +19,7 @@ PAGES.people = async function (scope = "all") {
   const load = async () => {
     const q = new URLSearchParams({ scope, search: $("#q").value });
     const { items } = await api(`/api/people?${q}`);
-    $("#people").innerHTML = items.length ? items.map(personCard).join("") : `<div class="card empty">${scope === "friends" ? t("Пока нет друзей — добавляйте людей из списка «Все».") : t("Никого не нашли.")}</div>`;
+    $("#people").innerHTML = items.length ? items.map(personCard).join("") : emptyState(scope === "friends" ? t("Пока нет друзей — добавляйте людей из списка «Все».") : t("Никого не нашли."));
     wirePersonButtons($("#people"));
   };
   let timer;
@@ -30,19 +30,19 @@ PAGES.people = async function (scope = "all") {
 function personCard(u) {
   return `<article class="card mate">
     <div class="head"><a href="#/u/${u.id}">${avatarSVG(u.avatar, { size: 56 })}</a>
-      <div><a href="#/u/${u.id}"><b>${nameLine(u)}</b></a><div class="muted small">${u.gender === "ж" ? "♀" : "♂"} ${u.age} · ${esc(u.university)}</div></div>
+      <div><a href="#/u/${u.id}"><b>${nameLine(u)}</b></a><div class="muted small">${u.gender === "ж" ? "<i class='ti ti-gender-female' aria-hidden='true'></i>" : "<i class='ti ti-gender-male' aria-hidden='true'></i>"} ${u.age} · ${esc(u.university)}</div></div>
       <div class="pct" style="color:${compatColor(u.compatibility)}">${pct(u.compatibility)}</div></div>
-    <div class="facts">💼 ${t(LBL.occupation[u.occupation])} · 💳 ${t(LBL.payment[u.payment])} · 💰 ${som(u.budget)} · 🌙 ${hour(u.bedtime)}</div>
+    <div class="facts"><i class='ti ti-briefcase' aria-hidden='true'></i> ${t(LBL.occupation[u.occupation])} · <i class='ti ti-credit-card' aria-hidden='true'></i> ${t(LBL.payment[u.payment])} · <i class='ti ti-coin' aria-hidden='true'></i> ${som(u.budget)} · <i class='ti ti-moon' aria-hidden='true'></i> ${hour(u.bedtime)}</div>
     <div>${whyText(u.why)}</div>
-    ${u.party ? `<div class="small muted" style="margin-top:6px">🎮 ${t("в пати")} «${esc(u.party.name)}»</div>` : ""}
+    ${u.party ? `<div class="small muted" style="margin-top:6px"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("в пати")} «${esc(u.party.name)}»</div>` : ""}
     <div class="actions-row">${personButtons(u)}</div>
   </article>`;
 }
 function personButtons(u) {
   if (u.is_demo) return `<span class="muted small">${t("демо-профиль: написать и пригласить нельзя")}</span>`;
-  return `<button class="btn btn-small" data-dm="${u.id}">💬 ${t("Написать")}</button>
-    ${u.is_friend ? "" : `<button class="btn btn-small btn-ghost" data-friend="${u.id}">🤝 ${t("В друзья")}</button>`}
-    ${!u.party ? `<button class="btn btn-small btn-ghost" data-pinvite="${u.id}">🎮 ${t("В пати")}</button>` : ""}`;
+  return `<button class="btn btn-small" data-dm="${u.id}"><i class='ti ti-message-circle' aria-hidden='true'></i> ${t("Написать")}</button>
+    ${u.is_friend ? "" : `<button class="btn btn-small btn-ghost" data-friend="${u.id}"><i class='ti ti-heart-handshake' aria-hidden='true'></i> ${t("В друзья")}</button>`}
+    ${!u.party ? `<button class="btn btn-small btn-ghost" data-pinvite="${u.id}"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("В пати")}</button>` : ""}`;
 }
 function wirePersonButtons(root) {
   $$("[data-dm]", root).forEach((b) => b.addEventListener("click", async () => {
@@ -67,21 +67,21 @@ PAGES.u = async function (id) {
     <div class="card profile-card">
       <div class="profile-head">${avatarSVG(u.avatar, { size: 120 })}
         <div><h2>${nameLine(u)}</h2><div class="muted">${u.gender === "ж" ? t("женский") : t("мужской")}, ${u.age}${u.origin ? " · " + esc(u.origin) : ""}</div>
-          ${u.telegram ? `<a href="https://t.me/${encodeURIComponent(u.telegram)}" target="_blank" rel="noopener noreferrer">✈️ @${esc(u.telegram)}</a>` : ""}</div>
+          ${u.telegram ? `<a href="https://t.me/${encodeURIComponent(u.telegram)}" target="_blank" rel="noopener noreferrer"><i class='ti ti-brand-telegram' aria-hidden='true'></i> @${esc(u.telegram)}</a>` : ""}</div>
         <div class="pct" style="color:${compatColor(u.compatibility)}">${pct(u.compatibility)}<small class="muted" style="display:block;font-size:.75rem">${t("совместимость")}</small></div></div>
       <div style="margin:10px 0">${whyText(u.why)}</div>
       ${profileFacts(u)}
-      ${u.party ? `<div class="notice green">🎮 ${t("В пати")} <b>«${esc(u.party.name)}»</b>${u.party.home ? ` · 🏠 ${t("выбрали")}: ${u.party.home.rooms}${t("к")}, ${esc(u.party.home.district)}, ${som(u.party.home.price)}` : ""}</div>` : ""}
+      ${u.party ? `<div class="notice green"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("В пати")} <b>«${esc(u.party.name)}»</b>${u.party.home ? ` · <i class='ti ti-home' aria-hidden='true'></i> ${t("выбрали")}: ${u.party.home.rooms}${t("к")}, ${esc(u.party.home.district)}, ${som(u.party.home.price)}` : ""}</div>` : ""}
       <div class="actions-row">${u.is_demo ? `<span class="muted small">${t("демо-профиль: написать и пригласить нельзя")}</span>` : `
-        <button class="btn btn-small" data-dm="${u.id}">💬 ${t("Написать")}</button>
+        <button class="btn btn-small" data-dm="${u.id}"><i class='ti ti-message-circle' aria-hidden='true'></i> ${t("Написать")}</button>
         ${fs === "accepted" ? `<button class="btn btn-small btn-ghost" id="unfriend">${t("Удалить из друзей")}</button>`
           : fs === "sent" ? `<span class="muted small">${t("заявка в друзья отправлена")}</span>`
           : fs === "incoming" ? `<button class="btn btn-small" id="accept-fr">${t("Принять в друзья")}</button>`
-          : `<button class="btn btn-small btn-ghost" data-friend="${u.id}">🤝 ${t("В друзья")}</button>`}
-        ${!u.party ? `<button class="btn btn-small btn-ghost" data-pinvite="${u.id}">🎮 ${t("Позвать в пати")}</button>` : ""}`}</div>
+          : `<button class="btn btn-small btn-ghost" data-friend="${u.id}"><i class='ti ti-heart-handshake' aria-hidden='true'></i> ${t("В друзья")}</button>`}
+        ${!u.party ? `<button class="btn btn-small btn-ghost" data-pinvite="${u.id}"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Позвать в пати")}</button>` : ""}`}</div>
     </div>
-    ${S.me.is_moderator ? `<div class="card"><h3>🛡 ${t("Модерация")}</h3><div class="actions-row">
-      <button class="btn btn-small" data-mod="${u.verified ? "unverify" : "verify"}">${u.verified ? t("Снять галочку") : "✔ " + t("Проверен")}</button>
+    ${S.me.is_moderator ? `<div class="card"><h3><i class='ti ti-shield-check' aria-hidden='true'></i> ${t("Модерация")}</h3><div class="actions-row">
+      <button class="btn btn-small" data-mod="${u.verified ? "unverify" : "verify"}">${u.verified ? t("Снять галочку") : "<i class='ti ti-rosette-discount-check' aria-hidden='true'></i> " + t("Проверен")}</button>
       <button class="btn btn-small btn-danger" data-mod="ban">${t("Заблокировать")}</button><button class="btn btn-small btn-ghost" data-mod="unban">${t("Разблокировать")}</button></div></div>` : ""}
   </div>`;
   wirePersonButtons(view);
@@ -93,7 +93,7 @@ PAGES.u = async function (id) {
 PAGES.mod = async function () {
   if (!S.me.is_moderator) return go("#/profile");
   const { items } = await api("/api/mod/queue");
-  view.innerHTML = `<h2>🛡 ${t("Модерация")}</h2><p class="muted small">${t("Сообщения, которые ИИ-фильтр пометил, и сообщения с жалобами.")}</p>
+  view.innerHTML = `<h2><i class='ti ti-shield-check' aria-hidden='true'></i> ${t("Модерация")}</h2><p class="muted small">${t("Сообщения, которые ИИ-фильтр пометил, и сообщения с жалобами.")}</p>
     <div class="card">${items.length ? `<table class="t"><tr><th>${t("Автор")}</th><th>${t("Сообщение")}</th><th>${t("Флаг ИИ")}</th><th>${t("Жалобы")}</th><th></th></tr>
       ${items.map((m) => `<tr><td><a href="#/u/${m.user_id}">${esc(m.name)}</a></td><td>${esc(m.body)}<div class="muted small">${esc(m.channel)}</div></td>
         <td>${m.flag ? `<span class="badge b-high">${t(LBL.flag[m.flag] || m.flag)}</span> ${pct(m.flag_score || 0)}` : "—"}</td><td>${m.reports}</td>

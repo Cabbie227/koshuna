@@ -19,7 +19,7 @@ def meta():
     src = engine.listings.source.fillna("synthetic").value_counts().to_dict()
     return {"universities": engine.unis.to_dict("records"), "districts": engine.districts.district.tolist(),
             "renovations": RENOVATIONS, "languages": langs, "interests": interests,
-            "stats": {"listings": src, "users": db.q("SELECT COUNT(*) AS n FROM users WHERE is_demo = 0", one=True)["n"],
+            "stats": {"listings": src, "users": db.q("SELECT COUNT(*) AS n FROM users WHERE is_demo = 0 AND (email IS NULL OR email NOT LIKE '%@demo.koshuna.kg')", one=True)["n"],
                       "parties": db.q("SELECT COUNT(*) AS n FROM parties WHERE is_demo = 0", one=True)["n"]}}
 
 

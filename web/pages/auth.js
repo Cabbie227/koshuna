@@ -1,36 +1,51 @@
 // Главная для гостей, вход, пошаговая регистрация с конструктором аватара, профиль и его редактирование.
 "use strict";
 
+// демо-вход: сервер создаёт аккаунт-песочницу с готовой пати и сразу пускает в лобби
+function wireDemo() {
+  $$("[data-demo]").forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    const ok = await act(async () => { await post("/api/auth/demo"); await loadMe(); go("#/party"); return true; });
+    if (!ok) b.disabled = false;
+  }));
+}
+
 PAGES.landing = function () {
   const st = S.meta.stats;
   view.innerHTML = `
   <section class="hero">
     <div>
-      <span class="badge b-src">HACK BISHKEK 2026 · ${t("для студентов Бишкека")}</span>
-      <h1>${t("Собери пати —<br>найди дом вместе")}</h1>
+            <h1>${t("Собери пати —<br>найди дом вместе")}</h1>
       <p class="lead">${t("Как лобби в игре: зови друзей и совместимых людей, ИИ покажет, насколько вы уживётесь, и подберёт квартиру, которая подходит всем — по бюджету и дороге до вуза.")}</p>
       <div class="cta">
-        <a class="btn" href="#/register">🎮 ${t("Создать аккаунт")}</a>
-        <a class="btn btn-ghost" href="#/homes">🏠 ${t("Смотреть жильё")}</a>
-        <a class="btn btn-ghost" href="#/check">🔍 ${t("Проверить объявление")}</a>
+        <button class="btn btn-big" data-demo><i class='ti ti-player-play' aria-hidden='true'></i> ${t("Попробовать за 1 клик")}</button>
+        <a class="btn btn-ghost" href="#/register"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Создать аккаунт")}</a>
+        <a class="btn btn-ghost" href="#/homes"><i class='ti ti-home' aria-hidden='true'></i> ${t("Смотреть жильё")}</a>
+        <a class="btn btn-ghost" href="#/check"><i class='ti ti-search' aria-hidden='true'></i> ${t("Проверить объявление")}</a>
       </div>
+      <p class="muted small" style="margin-top:10px">${t("Демо-вход без регистрации: сразу попадёшь в готовую пати на троих.")}</p>
       <div class="stats">
         <div><b>${S.meta.universities.length}</b><span class="muted">${t("вузов на карте")}</span></div>
         <div><b>${fmt(Object.values(st.listings).reduce((a, b) => a + b, 0))}</b><span class="muted">${t("объявлений проверено ИИ")}</span></div>
-        <div><b>5</b><span class="muted">${t("ИИ-моделей")}</span></div>
+        <div><b>6</b><span class="muted">${t("ИИ-моделей")}</span></div>
       </div>
     </div>
-    <div class="lobby-demo">${[0, 1, 2].map((i) => `<div class="podium p${i}">${avatarSVG(randomAvatar(), { size: 110, framed: false })}<div class="stand"></div></div>`).join("")}
-      <div class="bubble" style="top:8%;left:4%">🤝 ${t("совместимость пати")} 87%</div>
-      <div class="bubble" style="bottom:12%;right:2%">🏠 ${t("всем по карману")} ✓</div>
-    </div>
+    <div class="hero-ring">${tunduk([
+        { id: 1, name: t("Айгерим"), avatar: { skin: 1, hair: 2, hairColor: 0, eyes: 1, mouth: 0, acc: 0, bg: 1 }, leader: true },
+        { id: 2, name: t("Бекзат"), avatar: { skin: 2, hair: 0, hairColor: 0, eyes: 1, mouth: 0, acc: 3, bg: 0 } },
+        { id: 3, name: t("Элиза"), avatar: { skin: 0, hair: 3, hairColor: 2, eyes: 2, mouth: 1, acc: 1, bg: 2 } }, null],
+        [{ a: 1, b: 2, p: 0.91 }, { a: 1, b: 3, p: 0.84 }, { a: 2, b: 3, p: 0.72 }], 0.79, { label: "пример пати", animate: true })}</div>
   </section>
+  ${mountains("after-hero")}
   <section class="grid-3 section">
-    ${[["🎮", "Пати как в игре", "От 2 до 10 человек, открытые и закрытые. Приглашай, принимай заявки, смотри слабое звено."],
-       ["🧠", "ИИ на каждом шаге", "Совместимость, честная цена, мошенники, посредники и фильтр чата — с метриками."],
-       ["💬", "Сообщество", "Общий чат, чат вуза и пати, личка, друзья и ивенты рядом с тобой."]]
+    ${[["<i class='ti ti-users-group' aria-hidden='true'></i>", "Пати как в игре", "От 2 до 10 человек, открытые и закрытые. Приглашай, принимай заявки, смотри слабое звено."],
+       ["<i class='ti ti-sparkles' aria-hidden='true'></i>", "ИИ на каждом шаге", "Совместимость, честная цена, мошенники, посредники и фильтр чата — с метриками."],
+       ["<i class='ti ti-message-circle' aria-hidden='true'></i>", "Сообщество", "Общий чат, чат вуза и пати, личка, друзья и ивенты рядом с тобой."]]
       .map(([ic, h, p]) => `<div class="card feature"><div class="icon">${ic}</div><h3>${t(h)}</h3><p class="muted">${t(p)}</p></div>`).join("")}
   </section>`;
+  runTunduk(view);
+  wireDemo();
+  $$("[data-invite-slot]").forEach((b) => b.addEventListener("click", () => go("#/register")));
 };
 
 PAGES.login = function (next) {
@@ -44,7 +59,9 @@ PAGES.login = function (next) {
       <button class="btn" style="width:100%">${t("Войти")}</button>
     </form>
     <p class="muted small" style="text-align:center;margin-top:14px">${t("Нет аккаунта?")} <a href="#/register">${t("Регистрация")}</a></p>
+    <hr><button class="btn btn-ghost" data-demo style="width:100%"><i class='ti ti-player-play' aria-hidden='true'></i> ${t("Войти как демо-студент")}</button>
   </div>`;
+  wireDemo();
   $("#login").addEventListener("submit", async (e) => {
     e.preventDefault();
     await act(async () => {
@@ -125,7 +142,7 @@ function avatarBuilder(state) {
   $("#av-controls").innerHTML = AV_PARTS.map(([k, l]) => `
     <div class="av-row"><span>${t(l)}</span><button type="button" class="btn btn-small btn-ghost" data-k="${k}" data-d="-1">‹</button>
       <b data-v="${k}">${(state[k] ?? 0) + 1}/${AV.counts[k]}</b><button type="button" class="btn btn-small btn-ghost" data-k="${k}" data-d="1">›</button></div>`).join("")
-    + `<button type="button" class="btn btn-small btn-amber" id="av-rand">🎲 ${t("Случайный")}</button>`;
+    + `<button type="button" class="btn btn-small btn-amber" id="av-rand"><i class='ti ti-dice-5' aria-hidden='true'></i> ${t("Случайный")}</button>`;
   $$("#av-controls [data-k]").forEach((b) => b.addEventListener("click", () => {
     const k = b.dataset.k, n = AV.counts[k];
     state[k] = ((state[k] ?? 0) + +b.dataset.d + n) % n;
@@ -181,11 +198,11 @@ PAGES.register = function () {
           <div class="field"><label for="r-origin">${t("Откуда ты")}</label><input id="r-origin" type="text" maxlength="60" value="${esc(p.origin)}" placeholder="${t("Ош, Нарын, Индия…")}"></div></div>
         <div class="row">${sel("r-gender", "Пол", [["м", "мужской"], ["ж", "женский"]], p.gender)}
           <div class="field"><label for="r-age">${t("Возраст")}</label><input id="r-age" type="number" min="16" max="60" required value="${p.age}"></div></div>
-        <p class="notice green small">🔒 ${t("Пароль хранится только как хэш (scrypt). Пол и возраст — только для фильтров, которые ты сам включишь.")}</p>`
+        <p class="notice green small"><i class='ti ti-lock' aria-hidden='true'></i> ${t("Пароль хранится только как хэш (scrypt). Пол и возраст — только для фильтров, которые ты сам включишь.")}</p>`
         : STEPS[step - 1].html(p)}
         <div class="wizard-nav">
-          ${step ? `<button type="button" class="btn btn-ghost" id="back">← ${t("Назад")}</button>` : `<a href="#/login" class="muted small">${t("Уже есть аккаунт? Войти")}</a>`}
-          <button class="btn">${step === titles.length - 1 ? `🎮 ${t("Готово — в лобби")}` : `${t("Дальше")} →`}</button>
+          ${step ? `<button type="button" class="btn btn-ghost" id="back"><i class='ti ti-arrow-left' aria-hidden='true'></i> ${t("Назад")}</button>` : `<a href="#/login" class="muted small">${t("Уже есть аккаунт? Войти")}</a>`}
+          <button class="btn">${step === titles.length - 1 ? `<i class='ti ti-users-group' aria-hidden='true'></i> ${t("Готово — в лобби")}` : t("Дальше")}</button>
         </div>
       </form>
     </div>`;
@@ -213,12 +230,12 @@ PAGES.register = function () {
 // ---------- мой профиль ----------
 function profileFacts(u) {
   const items = [
-    `🎓 ${esc(u.university)}`, u.district ? `📍 ${esc(u.district)}` : "",
-    `💼 ${t(LBL.occupation[u.occupation] || "")}`, `💳 ${t(LBL.payment[u.payment] || "")}${u.deposit_ok ? ` · ${t("готов к залогу")}` : ""}`,
-    `💰 ${som(u.budget)}`, `${LBL.transportIcon[u.transport] || ""} ${t(LBL.transport[u.transport] || "")}`,
-    `🌙 ${t("сон в {x}", { x: hour(u.bedtime) })}`, `🧽 ${t("чистота {x}/5", { x: u.cleanliness })}`,
-    u.smoking ? `🚬 ${t("курит")}` : `🚭 ${t("не курит")}`,
-    `🛏 ${t("в комнате до {x}", { x: u.room_share_max })}`,
+    `<i class='ti ti-school' aria-hidden='true'></i> ${esc(u.university)}`, u.district ? `<i class='ti ti-map-pin' aria-hidden='true'></i> ${esc(u.district)}` : "",
+    `<i class='ti ti-briefcase' aria-hidden='true'></i> ${t(LBL.occupation[u.occupation] || "")}`, `<i class='ti ti-credit-card' aria-hidden='true'></i> ${t(LBL.payment[u.payment] || "")}${u.deposit_ok ? ` · ${t("готов к залогу")}` : ""}`,
+    `<i class='ti ti-coin' aria-hidden='true'></i> ${som(u.budget)}`, `${LBL.transportIcon[u.transport] || ""} ${t(LBL.transport[u.transport] || "")}`,
+    `<i class='ti ti-moon' aria-hidden='true'></i> ${t("сон в {x}", { x: hour(u.bedtime) })}`, `<i class='ti ti-spray' aria-hidden='true'></i> ${t("чистота {x}/5", { x: u.cleanliness })}`,
+    u.smoking ? `<i class='ti ti-smoking' aria-hidden='true'></i> ${t("курит")}` : `<i class='ti ti-smoking-no' aria-hidden='true'></i> ${t("не курит")}`,
+    `<i class='ti ti-bed' aria-hidden='true'></i> ${t("в комнате до {x}", { x: u.room_share_max })}`,
   ].filter(Boolean);
   return `<div class="facts-grid">${items.map((x) => `<span>${x}</span>`).join("")}</div>
     ${u.hobbies ? `<p><b>${t("Хобби и работа")}:</b> ${esc(u.hobbies)}</p>` : ""}
@@ -226,7 +243,21 @@ function profileFacts(u) {
     <div>${u.languages.map((l) => `<span class="tag pro">${esc(tv(l))}</span>`).join("")}${u.interests.map((l) => `<span class="tag b-src">${esc(tv(l))}</span>`).join("")}</div>`;
 }
 function nameLine(u) {
-  return `${esc(u.name)}${u.verified ? ` <span class="verified" title="${t("Проверен модератором")}">✔</span>` : ""}${u.zodiac ? ` <span title="${u.zodiac}">${ZODIAC[u.zodiac]}</span>` : ""}${u.is_demo ? ` <span class="badge b-src">${t("демо")}</span>` : ""}`;
+  return `${esc(u.name)}${u.verified ? ` <span class="verified" title="${t("Проверен модератором")}"><i class='ti ti-rosette-discount-check' aria-hidden='true'></i></span>` : ""}${u.zodiac ? ` <span title="${u.zodiac}">${ZODIAC[u.zodiac]}</span>` : ""}${u.is_demo ? ` <span class="badge b-src">${t("демо")}</span>` : ""}`;
+}
+
+// Telegram-уведомления: блок в профиле. Показываем, только если на сервере настроен бот.
+async function telegramBox() {
+  const box = $("#tg-box"), tg = await api("/api/telegram");
+  if (!box || !tg.enabled) return;
+  box.innerHTML = `<h3><i class='ti ti-brand-telegram' aria-hidden='true'></i> ${t("Уведомления в Telegram")}</h3>
+    ${tg.linked ? `<p class="small"><span class="badge b-low"><i class='ti ti-check' aria-hidden='true'></i> ${t("подключено")}</span> ${t("Приглашения, заявки и сообщения приходят в Telegram.")}</p>
+      <button class="btn btn-small btn-ghost" id="tg-off">${t("Отключить")}</button>`
+    : `<p class="muted small">${t("Приглашения в пати, заявки и новые сообщения будут приходить в Telegram. Откроется бот — нажми «Start».")}</p>
+      <a class="btn btn-small" href="${esc(tg.link)}" target="_blank" rel="noopener noreferrer" id="tg-on"><i class='ti ti-brand-telegram' aria-hidden='true'></i> ${t("Подключить Telegram")}</a>`}<hr>`;
+  $("#tg-off")?.addEventListener("click", async () => { await act(() => api("/api/telegram", { method: "DELETE" })); telegramBox(); });
+  // после возврата из Telegram обновляем статус, чтобы сразу увидеть «подключено»
+  $("#tg-on")?.addEventListener("click", () => window.addEventListener("focus", () => setTimeout(telegramBox, 800), { once: true }));
 }
 
 PAGES.profile = function (mode) {
@@ -239,22 +270,24 @@ PAGES.profile = function (mode) {
           <div><h2>${nameLine(me)}</h2><div class="muted">${me.gender === "ж" ? t("женский") : t("мужской")}, ${me.age} · ${esc(me.origin || "")}</div>
             <div class="muted small">${esc(me.email)}${me.telegram ? ` · @${esc(me.telegram)}` : ""}</div></div></div>
         ${profileFacts(me)}
-        ${me.verified ? "" : `<p class="notice small">✔ ${t("Галочку «проверен» ставит модератор после проверки студенческого. Документы на сайт не загружаются.")}</p>`}
+        ${me.verified ? "" : `<p class="notice small"><i class='ti ti-rosette-discount-check' aria-hidden='true'></i> ${t("Галочку «проверен» ставит модератор после проверки студенческого. Документы на сайт не загружаются.")}</p>`}
         <div class="actions-row">
-          <a class="btn" href="#/profile/edit">✏️ ${t("Редактировать")}</a>
-          ${me.is_moderator ? `<a class="btn btn-amber" href="#/mod">🛡 ${t("Модерация")}</a>` : ""}
+          <a class="btn" href="#/profile/edit"><i class='ti ti-pencil' aria-hidden='true'></i> ${t("Редактировать")}</a>
+          ${me.is_moderator ? `<a class="btn btn-amber" href="#/mod"><i class='ti ti-shield-check' aria-hidden='true'></i> ${t("Модерация")}</a>` : ""}
           <button class="btn btn-ghost" id="logout">${t("Выйти")}</button>
         </div>
       </div>
       <div class="card">
         <h3>${t("Приватность")}</h3>
         <p class="muted small">${t("Мою пати и дом видят")}: <b>${t(LBL.privacy[me.privacy_home])}</b>. ${t("Почту не видит никто. Telegram — только друзья и соседи по пати.")}</p>
+        <div id="tg-box"></div>
         <h3>${t("Быстрые ссылки")}</h3>
-        <div class="actions-row"><a class="btn btn-ghost" href="#/people/friends">🤝 ${t("Друзья")}</a><a class="btn btn-ghost" href="#/check">🔍 ${t("Проверить объявление")}</a><a class="btn btn-ghost" href="#/ai">🧠 ${t("Как работает ИИ")}</a></div>
+        <div class="actions-row"><a class="btn btn-ghost" href="#/people/friends"><i class='ti ti-heart-handshake' aria-hidden='true'></i> ${t("Друзья")}</a><a class="btn btn-ghost" href="#/check"><i class='ti ti-search' aria-hidden='true'></i> ${t("Проверить объявление")}</a><a class="btn btn-ghost" href="#/ai"><i class='ti ti-sparkles' aria-hidden='true'></i> ${t("Как работает ИИ")}</a></div>
         <hr><button class="btn btn-danger btn-small" id="delete">${t("Удалить аккаунт")}</button>
       </div>
     </div>`;
     $("#logout").addEventListener("click", async () => { await post("/api/auth/logout"); S.me = null; go("#/"); });
+    telegramBox();
     $("#delete").addEventListener("click", async () => {
       if (!confirm(t("Удалить аккаунт навсегда? Анкета, сообщения и место в пати будут удалены."))) return;
       await act(async () => { await api("/api/me", { method: "DELETE" }); S.me = null; go("#/"); });

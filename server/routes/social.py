@@ -9,12 +9,14 @@
 """
 import json
 import time
+import urllib.parse
 from collections import defaultdict, deque
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from models import chat_filter
 from server import auth, db
+from server.notify import notify, notify_many
 from server.schemas import MessageIn, UserRef
 from server.state import engine, friend_ids, listing_by_lid, listing_json, party_of, public_user
 
@@ -53,9 +55,11 @@ def add_friend(body: UserRef, user=Depends(auth.current_user)):
     back = db.q("SELECT id FROM friends WHERE from_id = ? AND to_id = ?", (other["id"], user["id"]), one=True)
     if back:  # он уже звал меня в друзья — сразу взаимно
         db.ex("UPDATE friends SET status = 'accepted' WHERE id = ?", (back["id"],))
+        notify(other["id"], "friend_accepted", {"who": user["name"]}, f"#/u/{user['id']}")
         return {"status": "accepted"}
     db.ex("INSERT INTO friends (from_id, to_id) VALUES (?, ?) ON CONFLICT(from_id, to_id) DO UPDATE SET status='pending'",
           (user["id"], other["id"]))
+    notify(other["id"], "friend_request", {"who": user["name"]}, "#/people/friends")
     return {"status": "sent"}
 
 
@@ -63,10 +67,13 @@ def add_friend(body: UserRef, user=Depends(auth.current_user)):
 def answer_friend(rid: int, action: str, user=Depends(auth.current_user)):
     if action not in ("accept", "decline"):
         raise HTTPException(404, "Неизвестное действие")
+    req = db.q("SELECT from_id FROM friends WHERE id = ? AND to_id = ? AND status = 'pending'", (rid, user["id"]), one=True)
     n = db.ex("UPDATE friends SET status = ? WHERE id = ? AND to_id = ? AND status = 'pending'",
               ("accepted" if action == "accept" else "declined", rid, user["id"]))
     if not n:
         raise HTTPException(404, "Заявка не найдена")
+    if action == "accept":
+        notify(req["from_id"], "friend_accepted", {"who": user["name"]}, f"#/u/{user['id']}")
     return {"ok": True}
 
 
@@ -189,7 +196,23 @@ def send(channel: str, body: MessageIn, user=Depends(auth.current_user)):
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (channel, user["id"], text, body.attach_type, body.attach_id,
                  None if verdict["label"] == "ok" else verdict["label"], verdict["score"], int(verdict["hidden"])))
+    _notify_chat(channel, user, verdict["hidden"])
     return {"id": mid, "flag": None if verdict["label"] == "ok" else verdict["label"], "hidden": verdict["hidden"]}
+
+
+def _notify_chat(channel: str, user: dict, hidden: bool):
+    """Уведомляем только о личке и чате пати (общий чат и чат вуза — слишком шумно). Скрытые фильтром — нет."""
+    if hidden:
+        return
+    link = "#/chat/" + urllib.parse.quote(channel, safe="")
+    if channel.startswith("dm:"):
+        a, b = map(int, channel.split(":")[1:])
+        notify(b if a == user["id"] else a, "message", {"who": user["name"], "chat": user["name"]}, link)
+    elif channel.startswith("party:"):
+        pid = int(channel.split(":")[1])
+        p = db.q("SELECT name FROM parties WHERE id = ?", (pid,), one=True)
+        ids = [r["user_id"] for r in db.q("SELECT user_id FROM party_members WHERE party_id = ?", (pid,))]
+        notify_many(ids, "message", {"who": user["name"], "chat": p["name"] if p else ""}, link, skip=user["id"])
 
 
 @router.post("/dm")
@@ -206,7 +229,7 @@ def report(mid: int, user=Depends(auth.current_user)):
     if not m:
         raise HTTPException(404, "Сообщение не найдено")
     check_access(m["channel"], user)
-    db.ex("INSERT OR IGNORE INTO reports (message_id, user_id) VALUES (?, ?)", (mid, user["id"]))
+    db.ex("INSERT INTO reports (message_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING", (mid, user["id"]))
     n = db.q("SELECT COUNT(*) AS n FROM reports WHERE message_id = ?", (mid,), one=True)["n"]
     if n >= REPORTS_TO_HIDE:
         db.ex("UPDATE messages SET hidden = 1, flag = COALESCE(flag, 'reported') WHERE id = ?", (mid,))

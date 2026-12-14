@@ -21,7 +21,7 @@ PAGES.homes = function () {
   </div>
   <div class="summary" id="summary"></div>
   <div class="split">
-    <div class="sticky"><div id="map" class="map"></div><p class="muted small">🟢 ${t("честная цена")} · 🟡 ${t("дороже рынка")} · 🔴 ${t("высокий риск")} · 🟣 ${t("посредник")}</p></div>
+    <div class="sticky"><div id="map" class="map"></div><p class="muted small legend"><i class="dot" style="background:var(--green)"></i>${t("честная цена")} <i class="dot" style="background:var(--amber)"></i>${t("дороже рынка")} <i class="dot" style="background:var(--red)"></i>${t("высокий риск")} <i class="dot" style="background:var(--violet)"></i>${t("посредник")}</p></div>
     <div class="list" id="list"><div class="spinner"></div></div>
   </div>`;
   SHOW.km = (v) => `${v} ${t("км")}`;
@@ -40,15 +40,15 @@ PAGES.homes = function () {
     if (!$("#list")) return;
     const s = data.summary;
     $("#summary").innerHTML = `<span class="pill">${t("найдено")}: <b>${fmt(s.total)}</b></span><span class="pill">${t("честная цена")}: <b>${fmt(s.fair)}</b></span>
-      <span class="pill">${t("высокий риск")}: <b style="color:var(--red)">${fmt(s.high_risk)}</b></span><span class="pill">${t("посредники")}: <b style="color:#6366F1">${fmt(s.brokers)}</b></span>
+      <span class="pill">${t("высокий риск")}: <b style="color:var(--red)">${fmt(s.high_risk)}</b></span><span class="pill">${t("посредники")}: <b style="color:#5B4FA8">${fmt(s.brokers)}</b></span>
       ${s.median_per_person ? `<span class="pill">${t("медиана на человека")}: <b>${som(s.median_per_person)}</b></span>` : ""}`;
     layer.clearLayers();
     const u = data.university;
     L.marker([u.lat, u.lon], { icon: uniIcon(), zIndexOffset: 1000 }).bindTooltip(u.name).addTo(layer);
-    L.circle([u.lat, u.lon], { radius: f.radius * 1000, color: "#0E7C66", weight: 1, fill: false }).addTo(layer);
-    $("#list").innerHTML = data.items.length ? data.items.slice(0, 60).map(homeListing).join("") : `<div class="card empty">${t("Ничего не нашли — увеличьте бюджет или радиус.")}</div>`;
+    L.circle([u.lat, u.lon], { radius: f.radius * 1000, color: "#2F7D5B", weight: 1, fill: false }).addTo(layer);
+    $("#list").innerHTML = data.items.length ? data.items.slice(0, 60).map(homeListing).join("") : emptyState(t("Ничего не нашли — увеличьте бюджет или радиус."));
     for (const it of data.items) {
-      const color = it.risk_level === "high" ? "#D93F45" : it.is_broker ? "#6366F1" : it.verdict === "over" ? "#FFB547" : "#0E7C66";
+      const color = it.risk_level === "high" ? "#C4343E" : it.is_broker ? "#5B4FA8" : it.verdict === "over" ? "#E2A03F" : "#2F7D5B";
       markers[it.lid] = L.circleMarker([it.lat, it.lon], { radius: 7, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: 0.95 })
         .bindTooltip(`${it.rooms}${t("к")} · ${som(it.price)}`).on("click", () => focus(it.lid, false)).addTo(layer);
     }
@@ -71,17 +71,17 @@ PAGES.homes = function () {
 };
 
 function homeListing(it) {
-  const tr = it.travel.walk <= 25 ? `🚶 ${it.travel.walk} ${t("мин")}` : `🚌 ${it.travel.transit} ${t("мин")}`;
+  const tr = it.travel.walk <= 25 ? `<i class='ti ti-walk' aria-hidden='true'></i> ${it.travel.walk} ${t("мин")}` : `<i class='ti ti-bus' aria-hidden='true'></i> ${it.travel.transit} ${t("мин")}`;
   return `<article class="card listing" data-lid="${it.lid}">
-    <div class="top"><div><b>${it.kind === "house" ? "🏡 " + t("Дом") : "🏢"} ${it.rooms}${t("к")}, ${Math.round(it.area)} м² · ${esc(it.district)}</b>
+    <div class="top"><div><b>${it.kind === "house" ? "<i class='ti ti-home-2' aria-hidden='true'></i> " + t("Дом") : "<i class='ti ti-building' aria-hidden='true'></i>"} ${it.rooms}${t("к")}, ${Math.round(it.area)} м² · ${esc(it.district)}</b>
       <div class="muted small">${tr} · ${it.dist_km} ${t("км")}${it.floor ? ` · ${it.floor}/${it.total_floors} ${t("эт.")}` : ""} · ${esc(tv(it.renovation))}</div></div></div>
     <div style="margin-top:6px"><span class="price">${som(it.price)}</span><span class="muted">${t("/мес")}</span>
       ${HF.people > 1 ? `<span class="muted small"> · ${t("по {x} на человека", { x: som(it.per_person) })}</span>` : ""}
       <span class="muted small"> · ${t("рынок ~{x}", { x: som(it.fair_price) })}</span></div>
     ${listingBadges(it)}
     ${it.description ? `<div class="desc">${esc(it.description)}</div>` : ""}
-    <div class="actions-row"><button class="btn btn-small" data-add="${it.lid}">➕ ${t("В пати")}</button><button class="btn btn-small btn-ghost" data-share="${it.lid}">${t("Отправить")}</button>
-      ${it.url ? `<a class="btn btn-small btn-ghost" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${t("Открыть")} ↗</a>` : ""}</div>
+    <div class="actions-row"><button class="btn btn-small" data-add="${it.lid}"><i class='ti ti-plus' aria-hidden='true'></i> ${t("В пати")}</button><button class="btn btn-small btn-ghost" data-share="${it.lid}">${t("Отправить")}</button>
+      ${it.url ? `<a class="btn btn-small btn-ghost" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${t("Открыть")} <i class='ti ti-external-link' aria-hidden='true'></i></a>` : ""}</div>
   </article>`;
 }
 
@@ -103,13 +103,13 @@ PAGES.check = function () {
       <div class="row"><div class="field"><label for="c-contact">${t("Контакт")}</label><input id="c-contact" type="text" maxlength="100" placeholder="+996…, WhatsApp"></div>
         <div class="field"><label for="c-age">${t("Возраст аккаунта, дней")}</label><input id="c-age" type="number" min="0" max="10000"><div class="hint">${t("если видно на сайте")}</div></div></div>
       <div class="field"><label for="c-url">${t("Ссылка")}</label><input id="c-url" type="url" maxlength="300" placeholder="https://"></div>
-      <div class="actions-row"><button class="btn">🔍 ${t("Проверить")}</button><button type="button" class="btn btn-ghost" id="pub">${t("Опубликовать")}</button></div>
+      <div class="actions-row"><button class="btn"><i class='ti ti-search' aria-hidden='true'></i> ${t("Проверить")}</button><button type="button" class="btn btn-ghost" id="pub">${t("Опубликовать")}</button></div>
     </form>
     <div class="sticky" id="cres"></div>
   </div>`;
   const m = makeMap("cmap", [42.8746, 74.6033], 12);
   let point = null, marker = null;
-  m.on("click", (e) => { point = e.latlng; marker ? marker.setLatLng(point) : (marker = L.marker(point).addTo(m)); $("#cpt").textContent = `📍 ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`; });
+  m.on("click", (e) => { point = e.latlng; marker ? marker.setLatLng(point) : (marker = L.marker(point).addTo(m)); $("#cpt").innerHTML = `<i class='ti ti-map-pin' aria-hidden='true'></i> ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`; });
   const collect = () => {
     if (!point) { toast(t("Отметьте квартиру на карте"), true); return null; }
     const v = (id) => $(id).value;
@@ -140,8 +140,8 @@ function checkResult(r) {
     <div class="muted small">${t("Риск мошенничества")}</div><div class="result-big" style="color:${col}">${pct(r.fraud_risk)}</div>
     ${r.risk_reasons.length ? `<ul class="reasons">${r.risk_reasons.map((x) => `<li>${esc(t(LBL.risk[x.code], { x: x.value }))}</li>`).join("")}</ul>` : `<p class="muted small">${t("Явных признаков нет.")}</p>`}
     <hr>
-    <div class="muted small">${t("Посредник")}</div><div class="result-big" style="color:${r.is_broker ? "#6366F1" : "var(--green)"}">${r.is_broker ? "🧾 " + t("похоже на посредника") : t("похоже на хозяина")} · ${pct(r.broker_prob)}</div>
-    ${r.broker_reasons.length ? `<ul class="reasons" style="color:#6366F1">${r.broker_reasons.map((x) => `<li>${esc(t(LBL.broker[x.code], { x: x.value }))}</li>`).join("")}</ul>` : ""}
+    <div class="muted small">${t("Посредник")}</div><div class="result-big" style="color:${r.is_broker ? "#5B4FA8" : "var(--green)"}">${r.is_broker ? "<i class='ti ti-receipt' aria-hidden='true'></i> " + t("похоже на посредника") : t("похоже на хозяина")} · ${pct(r.broker_prob)}</div>
+    ${r.broker_reasons.length ? `<ul class="reasons" style="color:#5B4FA8">${r.broker_reasons.map((x) => `<li>${esc(t(LBL.broker[x.code], { x: x.value }))}</li>`).join("")}</ul>` : ""}
     <p class="muted small">${t("Посредников мы не скрываем, а помечаем: иногда это нормально, но вы должны знать о комиссии заранее.")}</p>
     ${r.risk_level === "high" ? `<p class="notice">${t("Не переводите предоплату, пока не увидели квартиру и документы хозяина.")}</p>` : ""}
   </div>`;

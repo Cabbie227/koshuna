@@ -89,7 +89,7 @@ def compat_with(user: dict, others: pd.DataFrame) -> pd.DataFrame:
 def people(scope: str = "all", search: str = "", include_demo: bool = True, limit: int = 30,
            user=Depends(auth.current_user)):
     """Люди с процентом совместимости. scope: all / uni / no_party / friends."""
-    where, args = ["id != ?", "is_banned = 0"], [user["id"]]
+    where, args = ["id != ?", "is_banned = 0", "(email IS NULL OR email NOT LIKE '%@demo.koshuna.kg')"], [user["id"]]  # песочницы демо-входа не показываем
     if not include_demo:
         where.append("is_demo = 0")
     if scope == "uni":

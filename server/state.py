@@ -128,7 +128,7 @@ def _seed_social():
                      (now + timedelta(days=days, hours=2)).isoformat(timespec="minutes"), place, lat, lon, cap,
                      creator["id"]))
         for d in demo[i + 1: i + 1 + (i % 4) + 2]:
-            db.ex("INSERT OR IGNORE INTO event_going (event_id, user_id) VALUES (?, ?)", (eid, d["id"]))
+            db.ex("INSERT INTO event_going (event_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING", (eid, d["id"]))
     for uid, text in [(demo[0]["id"], "Всем привет! Кто ищет соседей рядом с Джалом?"),
                       (demo[1]["id"], "Hi! Anyone from India looking for a flat near КГМА?"),
                       (demo[2]["id"], "Салам! Футбол в субботу кимдер барат?"),

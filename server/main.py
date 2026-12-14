@@ -3,8 +3,8 @@
 Запуск:  uvicorn server.main:app --reload      Сайт: http://localhost:8000   API: http://localhost:8000/docs
 
 Как устроено:
-  server/state.py    — при старте обучает 5 ИИ-моделей (models/pipeline.py) и поднимает базу SQLite;
-  server/routes/     — разделы API: accounts (аккаунты, люди), parties (пати и жильё для пати),
+  server/state.py    — при старте обучает 6 ИИ-моделей (models/pipeline.py) и поднимает базу (SQLite или Postgres);
+  server/routes/     — разделы API: accounts (аккаунты, люди), demo (демо-вход для жюри), parties (пати и жильё для пати),
                        social (друзья, чаты, личка, модерация), events (ивенты), listings (жильё, проверка);
   web/               — сам сайт: HTML + CSS + JavaScript, общается с сервером через /api.
 """
@@ -13,12 +13,13 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
-from server.routes import accounts, events, listings, parties, social
+from server import notify
+from server.routes import accounts, demo, events, listings, notifications, parties, social
 
 ROOT = Path(__file__).resolve().parents[1]
 
 app = FastAPI(title="koshuna API", version="2.0")
-for r in (accounts.router, parties.router, social.router, events.router, listings.router):
+for r in (accounts.router, demo.router, notifications.router, parties.router, social.router, events.router, listings.router):
     app.include_router(r)
 
 
@@ -29,6 +30,9 @@ async def no_stale_frontend(request: Request, call_next):
     if not request.url.path.startswith("/api"):
         response.headers["Cache-Control"] = "no-cache"
     return response
+
+
+notify.setup_webhook()  # если задан TELEGRAM_BOT_TOKEN — сообщаем Telegram адрес для сообщений боту
 
 
 @app.get("/healthz")

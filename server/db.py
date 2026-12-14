@@ -12,10 +12,16 @@
   reports        — жалобы на сообщения
   events, event_going — ивенты и кто идёт
   listings       — объявления, опубликованные пользователями
-Путь к базе можно поменять переменной окружения KOSHUNA_DB.
+  notifications  — уведомления (колокольчик на сайте); tg_links — привязка Telegram для уведомлений
+Где лежит база:
+  - по умолчанию SQLite-файл data/koshuna.db (путь меняется переменной KOSHUNA_DB) — для разработки и тестов;
+  - если задана переменная DATABASE_URL — PostgreSQL (на Render: бесплатная база, данные не стираются
+    при перезапуске сайта). Запросы в коде пишутся один раз в стиле SQLite, а этот модуль
+    переводит их для Postgres: «?» → «%s», автоинкремент → SERIAL, время — тем же текстовым форматом.
 """
 import json
 import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -25,6 +31,10 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 DB_PATH = Path(os.environ.get("KOSHUNA_DB", ROOT / "data" / "koshuna.db"))
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+PG = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+# таблицы, у которых есть свой id (для них INSERT возвращает id новой строки)
+ID_TABLES = {"users", "parties", "party_invites", "friends", "messages", "events", "listings", "notifications"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -109,6 +119,17 @@ CREATE TABLE IF NOT EXISTS event_going (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     PRIMARY KEY (event_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, params TEXT DEFAULT '{}', link TEXT DEFAULT '', is_read INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, is_read);
+CREATE TABLE IF NOT EXISTS tg_links (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    code TEXT UNIQUE NOT NULL, chat_id TEXT                -- chat_id появляется, когда человек нажал Start у бота
+);
 CREATE TABLE IF NOT EXISTS listings (
     id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     kind TEXT DEFAULT 'apartment', district TEXT, lat REAL NOT NULL, lon REAL NOT NULL,
@@ -128,8 +149,35 @@ PARTY_NAMES = ["Ала-Тоо Squad", "Тихие соседи", "Медики 2
                "Восток-5 Family", "Без драмы", "Студенты из Оша", "International House"]
 
 
+def _pg_schema(sql: str) -> str:
+    return (sql.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "SERIAL PRIMARY KEY")
+            .replace(" REAL", " DOUBLE PRECISION")
+            .replace("TEXT DEFAULT CURRENT_TIMESTAMP",
+                     "TEXT DEFAULT to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD HH24:MI:SS')"))
+
+
+def _pg_sql(sql: str) -> str:
+    """Запрос в стиле SQLite → Postgres: «%» экранируем, «?» → «%s», rowid → ctid."""
+    return sql.replace("%", "%%").replace("?", "%s").replace("rowid", "ctid")
+
+
+def _pg_args(args):
+    # Postgres строже SQLite: True/False в INTEGER-колонку не положить, поэтому превращаем в 1/0
+    return tuple(int(a) if isinstance(a, bool) else a for a in args)
+
+
 @contextmanager
 def connect():
+    if PG:
+        import psycopg
+        from psycopg.rows import dict_row
+        con = psycopg.connect(DATABASE_URL, row_factory=dict_row)
+        try:
+            yield con
+            con.commit()
+        finally:
+            con.close()
+        return
     con = sqlite3.connect(DB_PATH, timeout=10)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
@@ -140,23 +188,41 @@ def connect():
         con.close()
 
 
+def _run(con, sql, args=()):
+    return con.execute(_pg_sql(sql), _pg_args(args)) if PG else con.execute(sql, args)
+
+
 def q(sql: str, args=(), one=False):
     """Короткий помощник: выполнить SELECT и вернуть словари."""
     with connect() as con:
-        rows = [dict(r) for r in con.execute(sql, args).fetchall()]
+        rows = [dict(r) for r in _run(con, sql, args).fetchall()]
     return (rows[0] if rows else None) if one else rows
+
+
+def _insert_table(sql: str):
+    m = re.match(r"\s*INSERT\s+INTO\s+(\w+)", sql, re.I)
+    return m.group(1).lower() if m else None
 
 
 def ex(sql: str, args=()) -> int:
     """Выполнить INSERT/UPDATE/DELETE. Возвращает id новой строки (для INSERT) или число изменённых строк."""
+    table = _insert_table(sql)
     with connect() as con:
-        cur = con.execute(sql, args)
-        return cur.lastrowid if sql.lstrip().upper().startswith("INSERT") else cur.rowcount
+        if PG and table in ID_TABLES:
+            row = _run(con, sql.rstrip().rstrip(";") + " RETURNING id", args).fetchone()
+            return row["id"] if row else None
+        cur = _run(con, sql, args)
+        return cur.lastrowid if table and not PG else cur.rowcount
 
 
 def df(sql: str, args=()) -> pd.DataFrame:
     with connect() as con:
-        return pd.read_sql(sql, con, params=args)
+        cur = _run(con, sql, args)
+        cols = [d[0] for d in cur.description]
+        rows = cur.fetchall()
+    if PG:
+        rows = [tuple(r[c] for c in cols) for r in rows]
+    return pd.DataFrame.from_records([tuple(r) for r in rows], columns=cols)
 
 
 def random_avatar(rng) -> str:
@@ -167,11 +233,18 @@ def random_avatar(rng) -> str:
 
 def init(students_demo: pd.DataFrame):
     """Создаёт таблицы. Один раз загружает демо-профили и демо-пати, чтобы сайт не был пустым."""
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if not PG:
+        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with connect() as con:
-        con.executescript(SCHEMA)
-        con.execute("BEGIN IMMEDIATE")  # блокируем базу: два процесса не начнут заполнять демо-данные одновременно
-        if con.execute("SELECT COUNT(*) FROM users WHERE is_demo = 1").fetchone()[0]:
+        if PG:
+            con.execute("SELECT pg_advisory_xact_lock(4242)")  # два процесса не начнут заполнять базу одновременно
+            for stmt in _pg_schema(SCHEMA).split(";"):
+                if stmt.strip():
+                    con.execute(stmt)
+        else:
+            con.executescript(SCHEMA)
+            con.execute("BEGIN IMMEDIATE")  # блокируем базу: два процесса не начнут заполнять демо-данные одновременно
+        if list(dict(_run(con, "SELECT COUNT(*) AS n FROM users WHERE is_demo = 1").fetchone()).values())[0]:
             return
         rng = np.random.default_rng(1)
         demo = students_demo.copy()
@@ -179,11 +252,16 @@ def init(students_demo: pd.DataFrame):
         demo["about"], demo["telegram"], demo["privacy_home"] = "", "", "all"
         demo["pref_gender"], demo["pref_age_min"], demo["pref_age_max"] = "any", None, None
         cols = USER_FIELDS
-        con.executemany(f"INSERT INTO users ({', '.join(cols)}, is_demo) VALUES ({', '.join('?' * len(cols))}, 1)",
-                        [tuple(None if pd.isna(v) else (v.item() if hasattr(v, "item") else v) for v in row)
-                         for row in demo[cols].itertuples(index=False)])
+        rows = [tuple(None if pd.isna(v) else (v.item() if hasattr(v, "item") else v) for v in row)
+                for row in demo[cols].itertuples(index=False)]
+        sql = f"INSERT INTO users ({', '.join(cols)}, is_demo) VALUES ({', '.join('?' * len(cols))}, 1)"
+        if PG:
+            with con.cursor() as cur:
+                cur.executemany(_pg_sql(sql), [_pg_args(r) for r in rows])
+        else:
+            con.executemany(sql, rows)
         # демо-пати: группируем демо-профили одного вуза
-        ids = pd.read_sql("SELECT id, university, budget FROM users WHERE is_demo = 1", con)
+        ids = pd.DataFrame([dict(r) for r in _run(con, "SELECT id, university, budget FROM users WHERE is_demo = 1").fetchall()])
         taken = set()
         for k, name in enumerate(PARTY_NAMES):
             uni = rng.choice(ids.university.unique())
@@ -193,9 +271,10 @@ def init(students_demo: pd.DataFrame):
                 continue
             members = pool.sample(size, random_state=k)
             size_max = int(min(10, size + rng.integers(1, 4)))
-            cur = con.execute("INSERT INTO parties (name, description, leader_id, size_max, budget_pp, university, "
-                              "is_open, is_demo) VALUES (?, ?, ?, ?, ?, ?, 1, 1)",
-                              (name, "Демо-пати", int(members.id.iloc[0]), size_max, int(members.budget.mean()), uni))
+            sql = ("INSERT INTO parties (name, description, leader_id, size_max, budget_pp, university, "
+                   "is_open, is_demo) VALUES (?, ?, ?, ?, ?, ?, 1, 1)")
+            args = (name, "Демо-пати", int(members.id.iloc[0]), size_max, int(members.budget.mean()), str(uni))
+            pid = _run(con, sql + " RETURNING id", args).fetchone()["id"] if PG else _run(con, sql, args).lastrowid
             for uid in members.id:
-                con.execute("INSERT INTO party_members (party_id, user_id) VALUES (?, ?)", (cur.lastrowid, int(uid)))
+                _run(con, "INSERT INTO party_members (party_id, user_id) VALUES (?, ?)", (pid, int(uid)))
                 taken.add(uid)

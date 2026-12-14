@@ -18,28 +18,28 @@ PAGES.ai = async function () {
   <h2>${t("Как работает ИИ")}</h2>
   <p class="muted" style="max-width:820px">${t("Шесть небольших моделей. Каждую проверяем на данных, которые она не видела при обучении, и сравниваем с простым правилом «как сделал бы человек без ИИ». Модели простые и объяснимые: видно, почему они так решили.")}</p>
   <div class="grid-3">
-    <div class="card"><h3>🤝 ${t("Совместимость соседей")}</h3>
+    <div class="card"><h3><i class='ti ti-heart-handshake' aria-hidden='true'></i> ${t("Совместимость соседей")}</h3>
       <div class="metric">ROC-AUC ${mm.roc_auc_model.toFixed(2)}</div><div class="muted small">${t("простое правило «все пункты анкеты равны»")}: ${mm.roc_auc_baseline_equal_weights.toFixed(2)}</div>
       <p class="small muted">${t("Логистическая регрессия над 9 сходствами по анкете. Зодиак не используется.")}</p>
       <div class="bars">${bars(mm.weights, PROS)}</div></div>
-    <div class="card"><h3>🎮 ${t("Совместимость пати и жильё для пати")}</h3>
+    <div class="card"><h3><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Совместимость пати и жильё для пати")}</h3>
       <div class="metric">${Math.round(ym.max_commute_ours)} ${t("мин")} <small>${t("против")} ${Math.round(ym.max_commute_baseline)}</small></div>
       <div class="muted small">${t("медианная самая долгая дорога в пати")}</div>
       <table class="t" style="margin-top:10px"><tr><td>${t("всем по бюджету — наш подбор")}</td><td><b>${pct(ym.fits_all_ours)}</b></td></tr>
         <tr><td>${t("всем по бюджету — «самая дешёвая у вуза лидера»")}</td><td>${pct(ym.fits_all_baseline)}</td></tr></table>
       <p class="small muted">${t("Совместимость пати = ½ средней по парам + ½ самой слабой пары. Жильё оценивается по бюджету каждого, дороге каждого с его транспортом, тесноте, честности цены, мошенникам и посредникам.")} (${ym.n_parties} ${t("тестовых пати")})</p></div>
-    <div class="card"><h3>💰 ${t("Честная цена")}</h3>
+    <div class="card"><h3><i class='ti ti-coin' aria-hidden='true'></i> ${t("Честная цена")}</h3>
       <div class="metric">±${som(pm.mae_model)}</div><div class="muted small">${t("средняя ошибка")} · ${pct(pm.mape_model)}</div>
       <table class="t" style="margin-top:10px"><tr><td>${t("средняя цена по району")}</td><td>±${som(pm.mae_baseline_district_mean)}</td></tr>
         <tr><td>${t("ставка района × площадь")}</td><td>±${som(pm.mae_baseline_district_m2)}</td></tr></table>
       <p class="small muted">${t("Градиентный бустинг: район, площадь, комнаты, этаж, ремонт, мебель, дом или квартира, расстояние до вуза и центра.")}</p></div>
-    <div class="card"><h3>🚨 ${t("Детектор мошенников")}</h3>
+    <div class="card"><h3><i class='ti ti-alarm' aria-hidden='true'></i> ${t("Детектор мошенников")}</h3>
       <div class="metric">ROC-AUC ${fm.roc_auc.toFixed(2)}</div>${prTable(fm)}
       <p class="small muted">${t("Цена сильно ниже рынка, предоплата, только WhatsApp, чужие фото, новый аккаунт, подозрительные слова. Рыночная цена считается без подглядывания в ответ (out-of-fold).")}</p></div>
-    <div class="card"><h3>🧾 ${t("Детектор посредников")}</h3>
+    <div class="card"><h3><i class='ti ti-receipt' aria-hidden='true'></i> ${t("Детектор посредников")}</h3>
       <div class="metric">ROC-AUC ${bm.roc_auc.toFixed(2)}</div>${prTable(bm)}
       <p class="small muted">${t("Комиссия, слова агентств, один контакт во многих объявлениях, наценка к рынку. Посредников помечаем, а не скрываем.")}</p></div>
-    <div class="card"><h3>💬 ${t("ИИ-фильтр чата")}</h3>
+    <div class="card"><h3><i class='ti ti-message-circle' aria-hidden='true'></i> ${t("ИИ-фильтр чата")}</h3>
       <div class="metric">${pct(cm.model_plus_rules.precision_any)} / ${pct(cm.model_plus_rules.recall_any)}</div><div class="muted small">${t("точность / полнота")}</div>
       ${prTable(cm)}
       <p class="small muted">${t("TF-IDF по буквосочетаниям + логистическая регрессия + регулярки для телефонов и ссылок. Тест — на {n} формулировках, которых модель не видела.", { n: cm.n_test_templates })}</p></div>

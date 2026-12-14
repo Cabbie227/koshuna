@@ -2,17 +2,11 @@
 // «кого позвать», и жильё для всей пати с голосованием.
 "use strict";
 
-function compatRing(score, label) {
-  if (score == null) return `<div class="ring empty"><b>—</b><span>${t(label)}</span></div>`;
-  const deg = Math.round(score * 360);
-  return `<div class="ring" style="--deg:${deg}deg;--c:${compatColor(score)}"><b>${pct(score)}</b><span>${t(label)}</span></div>`;
-}
-
 function partyCard(p, { action = true } = {}) {
   const free = p.size_max - p.size;
   return `<article class="card party-card">
     <div class="party-top"><div><h3>${esc(p.name)} ${p.is_demo ? `<span class="badge b-src">${t("демо")}</span>` : ""}</h3>
-      <div class="muted small">🎓 ${esc(p.university || "—")} · ${p.size}/${p.size_max} · ${p.is_open ? t("открытая") : t("закрытая")}${p.budget_pp ? ` · ~${som(p.budget_pp)}` : ""}</div></div>
+      <div class="muted small"><i class='ti ti-school' aria-hidden='true'></i> ${esc(p.university || "—")} · ${p.size}/${p.size_max} · ${p.is_open ? t("открытая") : t("закрытая")}${p.budget_pp ? ` · ~${som(p.budget_pp)}` : ""}</div></div>
       ${p.my_fit != null ? `<div class="fit" style="color:${compatColor(p.my_fit)}">${pct(p.my_fit)}<small>${t("с тобой")}</small></div>` : ""}</div>
     ${p.description ? `<p class="muted small">${esc(p.description)}</p>` : ""}
     <div class="mini-lobby">${p.members.map((m) => `<a href="#/u/${m.id}" title="${esc(m.name)}">${avatarSVG(m.avatar, { size: 40 })}</a>`).join("")}
@@ -32,36 +26,44 @@ PAGES.party = async function (sub) {
   const slots = Array.from({ length: p.size_max }, (_, i) => members[i] || null);
   const requests = pending.filter((x) => x.kind === "request"), invited = pending.filter((x) => x.kind === "invite");
   const weak = compat.weak;
+  const ic = (n) => `<i class='ti ti-${n}' aria-hidden='true'></i>`;
+  const seats = slots.map((m) => m && { id: m.id, name: m.name, avatar: m.avatar, leader: m.is_leader, href: `#/u/${m.id}`,
+    note: `${LBL.transportIcon[m.transport] || ""} ${som(m.budget)}` });
+  const pairs = [...(compat.pairs || [])].sort((x, y) => y.p - x.p);
+  const pairColor = (q) => q === pairs[pairs.length - 1] && pairs.length > 1 || q.p < 0.45 ? "var(--red)" : q.p >= 0.7 ? "var(--green)" : "#C08425";
   view.innerHTML = `
-  <div class="lobby-head">
-    <div><div class="muted small">${p.is_open ? "🔓 " + t("открытая пати") : "🔒 " + t("закрытая пати")} · 🎓 ${esc(p.university || "")}</div>
+  <div class="lobby">
+    <section class="lobby-intro">
       <h1 class="party-name">${esc(p.name)}</h1>
-      ${p.description ? `<p class="muted">${esc(p.description)}</p>` : ""}</div>
-    ${compatRing(compat.score, "совместимость пати")}
+      ${p.description ? `<p>${esc(p.description)}</p>` : ""}
+      <dl class="party-facts">
+        <div><dt>${t("Мест")}</dt><dd>${members.length} / ${p.size_max}</dd></div>
+        ${p.budget_pp ? `<div><dt>${t("Бюджет")}</dt><dd>${t("до {x} на человека", { x: som(p.budget_pp) })}</dd></div>` : ""}
+        <div><dt>${t("Вуз")}</dt><dd>${esc(p.university || "—")}</dd></div>
+        <div><dt>${t("Вход")}</dt><dd>${p.is_open ? ic("lock-open") + " " + t("открытая") : ic("lock") + " " + t("закрытая")}</dd></div>
+      </dl>
+    </section>
+    ${tunduk(seats, compat.pairs || [], compat.score, { animate: true })}
+    <aside class="pairs">
+      <h2>${t("Кто с кем уживётся")}</h2>
+      ${pairs.length ? pairs.slice(0, 6).map((q) => {
+        const isWeak = weak && q.a === weak.a && q.b === weak.b && pairs.length > 1;
+        return `<div class="pair ${isWeak ? "weak" : ""}"><div class="who"><span><i class="swatch" style="background:${pairColor(q)}"></i>${esc(byId[q.a]?.name)} ${t("и")} ${esc(byId[q.b]?.name)}</span><span>${pct(q.p)}</span></div>
+          ${isWeak ? `<p><b>${t("Слабое звено")}.</b> ${whyText(weak.why)}</p>` : ""}</div>`; }).join("")
+        + (pairs.length > 6 ? `<p class="muted small">${t("и ещё {x} пар", { x: pairs.length - 6 })}</p>` : "")
+        : `<p class="muted">${t("Позови хотя бы одного человека — ИИ посчитает, насколько вы уживётесь.")}</p>`}
+      <p class="muted small" style="margin-top:12px">${t("Совместимость пати = половина от средней по всем парам + половина от самой слабой пары: одна конфликтная пара портит жизнь всем.")}</p>
+    </aside>
   </div>
-  <section class="stage">
-    ${slots.map((m, i) => m ? `
-      <a class="podium-slot" href="#/u/${m.id}" style="--i:${i}">
-        ${m.is_leader ? `<div class="crown" title="${t("Лидер")}">👑</div>` : ""}
-        <div class="podium-av">${avatarSVG(m.avatar, { size: 120, framed: false })}</div>
-        <div class="stand"><b>${esc(m.name)}${m.verified ? " ✔" : ""}</b>
-          <span>${LBL.transportIcon[m.transport] || ""} ${som(m.budget)}</span>
-          ${m.avg_compat != null ? `<span style="color:${compatColor(m.avg_compat)}">🤝 ${pct(m.avg_compat)}</span>` : `<span class="muted">${t("ждём соседей")}</span>`}</div>
-      </a>` : `
-      <button class="podium-slot empty" data-invite-slot style="--i:${i}"><div class="plus">+</div><div class="stand"><b>${t("Пригласить")}</b><span>${t("свободно")}</span></div></button>`).join("")}
-  </section>
-  ${weak ? `<div class="notice ${weak.p >= 0.6 ? "green" : ""}">
-    ${weak.p >= 0.6 ? "✅ " + t("Все пары совместимы") : "⚠️ " + t("Слабое звено")}: <b>${esc(byId[weak.a]?.name)}</b> + <b>${esc(byId[weak.b]?.name)}</b> — ${pct(weak.p)}.
-    ${whyText(weak.why)}
-    <div class="small">${t("Совместимость пати = половина от средней по всем парам + половина от самой слабой пары: одна конфликтная пара портит жизнь всем.")}</div></div>` : ""}
+  ${mountains("lobby-mtn")}
   <div class="actions-row lobby-actions">
-    <a class="btn" href="#/party/homes">🏠 ${t("Жильё для пати")}</a>
-    <a class="btn btn-ghost" href="#/chat/${encodeURIComponent("party:" + p.id)}">💬 ${t("Чат пати")}</a>
-    <button class="btn btn-ghost" id="suggest-btn">🧠 ${t("Кого позвать")}</button>
-    ${iAmLeader ? `<button class="btn btn-ghost" id="edit-party">⚙️ ${t("Настройки")}</button>` : ""}
+    <a class="btn" href="#/party/homes">${ic("home")} ${t("Жильё для пати")}</a>
+    <a class="btn btn-ghost" href="#/chat/${encodeURIComponent("party:" + p.id)}">${ic("message-circle")} ${t("Чат пати")}</a>
+    <button class="btn btn-ghost" id="suggest-btn">${ic("sparkles")} ${t("Кого позвать")}</button>
+    ${iAmLeader ? `<button class="btn btn-ghost" id="edit-party">${ic("settings")} ${t("Настройки")}</button>` : ""}
     <button class="btn btn-danger" id="leave">${t("Выйти из пати")}</button>
   </div>
-  ${p.chosen_lid ? `<div class="notice green">🏠 ${t("Пати выбрала квартиру")} — <a href="#/party/homes">${t("смотреть")}</a></div>` : ""}
+  ${p.chosen_lid ? `<div class="notice green">${ic("home")} ${t("Пати выбрала квартиру")}: <a href="#/party/homes">${t("смотреть")}</a></div>` : ""}
   <div class="grid-2 section">
     <div class="card"><h3>${t("Заявки в пати")}</h3>${requests.length ? requests.map((r) => `
       <div class="req">${avatarSVG(r.user.avatar, { size: 40 })}<div class="grow"><a href="#/u/${r.user.id}"><b>${esc(r.user.name)}</b></a><div class="muted small">${esc(r.user.university)}</div></div>
@@ -69,15 +71,16 @@ PAGES.party = async function (sub) {
       : `<p class="muted small">${t("Пока никто не просился.")} ${p.is_open ? "" : t("Пати закрытая — в неё попадают только по приглашению.")}</p>`}
       ${invited.length ? `<h3 class="small" style="margin-top:12px">${t("Приглашены")}</h3>${invited.map((r) => `<div class="req">${avatarSVG(r.user.avatar, { size: 32 })}<span class="grow">${esc(r.user.name)}</span><span class="muted small">${t("ждём ответа")}</span></div>`).join("")}` : ""}
     </div>
-    <div class="card" id="suggest-box"><h3>🧠 ${t("Кого позвать")}</h3><p class="muted small">${t("ИИ перебирает людей без пати и считает, как изменится совместимость всей пати, если человек вступит.")}</p>
+    <div class="card" id="suggest-box"><h3><i class='ti ti-sparkles' aria-hidden='true'></i> ${t("Кого позвать")}</h3><p class="muted small">${t("ИИ перебирает людей без пати и считает, как изменится совместимость всей пати, если человек вступит.")}</p>
       <button class="btn btn-small" id="suggest-btn2">${t("Подобрать")}</button></div>
   </div>`;
 
+  runTunduk(view);
   const loadSuggest = async () => {
     const box = $("#suggest-box");
-    box.innerHTML = `<h3>🧠 ${t("Кого позвать")}</h3><div class="spinner"></div>`;
+    box.innerHTML = `<h3><i class='ti ti-sparkles' aria-hidden='true'></i> ${t("Кого позвать")}</h3><div class="spinner"></div>`;
     const s = await api("/api/party/suggest");
-    box.innerHTML = `<h3>🧠 ${t("Кого позвать")}</h3><p class="muted small">${t("Сейчас")}: ${s.base != null ? pct(s.base) : "—"}. ${t("Сортировка по тому, насколько вырастет совместимость.")}</p>
+    box.innerHTML = `<h3><i class='ti ti-sparkles' aria-hidden='true'></i> ${t("Кого позвать")}</h3><p class="muted small">${t("Сейчас")}: ${s.base != null ? pct(s.base) : "—"}. ${t("Сортировка по тому, насколько вырастет совместимость.")}</p>
       ${s.items.map((u) => `<div class="req">${avatarSVG(u.avatar, { size: 40 })}<div class="grow"><a href="#/u/${u.id}"><b>${nameLine(u)}</b></a>
         <div class="muted small">${esc(u.university)} · ${som(u.budget)}</div></div>
         <div class="delta" style="color:${compatColor(u.new_score)}">${pct(u.new_score)}${s.base != null ? `<small>${u.delta >= 0 ? "+" : ""}${Math.round(u.delta * 100)}</small>` : ""}</div>
@@ -112,7 +115,7 @@ function partyForm(p) {
       ${rng("p-budget", "Бюджет на человека", 4000, 50000, 500, p.budget_pp || S.me.budget, "som")}
       <div class="row">${sel("p-uni", "Вуз", unis().map((u) => [u, u]), p.university)}${sel("p-district", "Район", S.meta.districts.map((d) => [d, d]), p.district)}</div>
       <div class="field"><label class="check"><input type="checkbox" id="p-open" ${p.is_open ? "checked" : ""}>${t("Открытая — в неё можно попроситься")}</label></div>
-      <button class="btn" style="width:100%">${editing ? t("Сохранить") : "🎮 " + t("Создать пати")}</button>
+      <button class="btn" style="width:100%">${editing ? t("Сохранить") : "<i class='ti ti-users-group' aria-hidden='true'></i> " + t("Создать пати")}</button>
     </form>`, (root, close) => {
     SHOW.people = (v) => `${v} ${t("чел.")}`;
     wireForm(root);
@@ -128,10 +131,14 @@ function partyForm(p) {
 
 async function noParty(L0) {
   view.innerHTML = `
-  <div class="lobby-head"><div><h1 class="party-name">${t("Лобби")}</h1><p class="muted">${t("Ты пока не в пати. Создай свою или вступи в открытую — ИИ покажет, насколько ты впишешься.")}</p></div>
-    <button class="btn btn-big" id="create">🎮 ${t("Создать пати")}</button></div>
-  <section class="stage solo"><div class="podium-slot"><div class="podium-av">${avatarSVG(S.me.avatar, { size: 140, framed: false })}</div>
-    <div class="stand"><b>${esc(S.me.name)}</b><span>${t("ждёт команду")}</span></div></div></section>
+  <div class="lobby">
+    <section class="lobby-intro"><h1 class="party-name">${t("Лобби")}</h1>
+      <p>${t("Ты пока не в пати. Создай свою или вступи в открытую — ИИ покажет, насколько ты впишешься.")}</p>
+      <button class="btn btn-big" id="create" style="margin-top:18px"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Создать пати")}</button></section>
+    ${tunduk([{ id: S.me.id, name: S.me.name, avatar: S.me.avatar, note: t("ждёт команду") }, null, null, null], [], null)}
+    <div></div>
+  </div>
+  ${mountains("lobby-mtn")}
   ${L0.invites.length ? `<h2>${t("Тебя зовут")}</h2><div class="parties">${L0.invites.map((inv) => `
     <div>${partyCard(inv.party, { action: false })}<div class="actions-row" style="margin-top:-6px">
       <button class="btn btn-small" data-ans="${inv.id}/accept">${t("Принять")}</button><button class="btn btn-small btn-ghost" data-ans="${inv.id}/decline">${t("Отклонить")}</button></div></div>`).join("")}</div>` : ""}
@@ -139,10 +146,11 @@ async function noParty(L0) {
     <div class="seg"><button class="on" data-scope="open">${t("Все")}</button><button data-scope="uni">${t("Мой вуз")}</button></div></div>
   <div class="parties" id="parties"><div class="spinner"></div></div>`;
   $("#create").addEventListener("click", () => partyForm(null));
+  $$("[data-invite-slot]").forEach((b) => b.addEventListener("click", () => partyForm(null)));
   $$("[data-ans]").forEach((b) => b.addEventListener("click", async () => { await act(() => post(`/api/party-invites/${b.dataset.ans}`)); router(); }));
   const load = async (scope) => {
     const { items } = await api(`/api/parties?scope=${scope}`);
-    $("#parties").innerHTML = items.length ? items.map((p) => partyCard(p)).join("") : `<div class="card empty">${t("Открытых пати пока нет — создай первую!")}</div>`;
+    $("#parties").innerHTML = items.length ? items.map((p) => partyCard(p)).join("") : emptyState(t("Открытых пати пока нет — создай первую!"));
     $$("[data-request]").forEach((b) => b.addEventListener("click", async () => {
       if (await act(() => post(`/api/parties/${b.dataset.request}/request`), t("Заявка отправлена — решает лидер"))) b.disabled = true;
     }));
@@ -164,33 +172,33 @@ async function partyHomes() {
   const homeCard = (it, opt) => {
     const l = it.listing || opt.listing;
     const fit = opt ? opt.fit : it;
-    const voteBtns = opt ? `<div class="votes"><button class="vote ${opt.my_vote > 0 ? "on" : ""}" data-vote="${opt.lid}" data-v="${opt.my_vote > 0 ? 0 : 1}">👍 ${opt.likes}</button>
-      <button class="vote ${opt.my_vote < 0 ? "on neg" : ""}" data-vote="${opt.lid}" data-v="${opt.my_vote < 0 ? 0 : -1}">👎 ${opt.dislikes}</button></div>` : "";
+    const voteBtns = opt ? `<div class="votes"><button class="vote ${opt.my_vote > 0 ? "on" : ""}" data-vote="${opt.lid}" data-v="${opt.my_vote > 0 ? 0 : 1}"><i class='ti ti-thumb-up' aria-hidden='true'></i> ${opt.likes}</button>
+      <button class="vote ${opt.my_vote < 0 ? "on neg" : ""}" data-vote="${opt.lid}" data-v="${opt.my_vote < 0 ? 0 : -1}"><i class='ti ti-thumb-down' aria-hidden='true'></i> ${opt.dislikes}</button></div>` : "";
     return `<article class="card listing ${H.chosen_lid === l.lid ? "chosen" : ""}" data-lid="${l.lid}">
-      ${H.chosen_lid === l.lid ? `<div class="chosen-tag">🏆 ${t("Выбор пати")}</div>` : ""}
-      <div class="top"><div><b>${l.kind === "house" ? "🏡 " + t("Дом") : "🏢 " + t("Квартира")} · ${l.rooms}${t("к")}, ${Math.round(l.area)} м² · ${esc(l.district)}</b>
+      ${H.chosen_lid === l.lid ? `<div class="chosen-tag"><i class='ti ti-trophy' aria-hidden='true'></i> ${t("Выбор пати")}</div>` : ""}
+      <div class="top"><div><b>${l.kind === "house" ? "<i class='ti ti-home-2' aria-hidden='true'></i> " + t("Дом") : "<i class='ti ti-building' aria-hidden='true'></i> " + t("Квартира")} · ${l.rooms}${t("к")}, ${Math.round(l.area)} м² · ${esc(l.district)}</b>
         ${opt?.added_by ? `<div class="muted small">${t("предложил(а)")} ${esc(opt.added_by)}</div>` : ""}</div>
         ${fit ? `<div class="score">${Math.round(fit.score)}<small>/100</small></div>` : ""}</div>
       <div style="margin-top:6px"><span class="price">${som(l.price)}</span> <span class="muted small">· ${fit ? t("по {x} на человека", { x: som(fit.per_person) }) : ""}</span></div>
       ${listingBadges(l)}
-      ${fit ? `<div class="badges">${fit.fits_all ? `<span class="badge b-low">✓ ${t("всем по бюджету")}</span>` : `<span class="badge b-high">${t("дорого для")}: ${fit.over_budget.map((u) => esc(names[u]?.name)).join(", ")}</span>`}
+      ${fit ? `<div class="badges">${fit.fits_all ? `<span class="badge b-low"><i class='ti ti-check' aria-hidden='true'></i> ${t("всем по бюджету")}</span>` : `<span class="badge b-high">${t("дорого для")}: ${fit.over_budget.map((u) => esc(names[u]?.name)).join(", ")}</span>`}
         ${fit.crowded ? `<span class="badge b-medium">${t("тесно: {x} чел. на комнату", { x: fit.people_per_room })}</span>` : ""}</div>
         <div class="commutes">${commuteRow(fit)}</div>` : ""}
-      <div class="actions-row">${voteBtns || `<button class="btn btn-small" data-add="${l.lid}">➕ ${t("Предложить пати")}</button>`}
-        ${iAmLeader ? `<button class="btn btn-small ${H.chosen_lid === l.lid ? "btn-ghost" : "btn-amber"}" data-choose="${H.chosen_lid === l.lid ? "" : l.lid}">${H.chosen_lid === l.lid ? t("Отменить выбор") : "🏆 " + t("Выбрать")}</button>` : ""}
-        ${l.url ? `<a class="btn btn-small btn-ghost" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">↗</a>` : ""}</div>
+      <div class="actions-row">${voteBtns || `<button class="btn btn-small" data-add="${l.lid}"><i class='ti ti-plus' aria-hidden='true'></i> ${t("Предложить пати")}</button>`}
+        ${iAmLeader ? `<button class="btn btn-small ${H.chosen_lid === l.lid ? "btn-ghost" : "btn-amber"}" data-choose="${H.chosen_lid === l.lid ? "" : l.lid}">${H.chosen_lid === l.lid ? t("Отменить выбор") : "<i class='ti ti-trophy' aria-hidden='true'></i> " + t("Выбрать")}</button>` : ""}
+        ${l.url ? `<a class="btn btn-small btn-ghost" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer"><i class='ti ti-external-link' aria-hidden='true'></i></a>` : ""}</div>
     </article>`;
   };
   view.innerHTML = `
-  <div class="section-head"><div><a href="#/party" class="muted small">← ${t("в лобби")}</a><h2>${t("Жильё для пати")}</h2>
+  <div class="section-head"><div><a href="#/party" class="muted small"><i class='ti ti-arrow-left' aria-hidden='true'></i> ${t("в лобби")}</a><h2>${t("Жильё для пати")}</h2>
     <p class="muted small" style="max-width:760px">${t("ИИ учитывает бюджет каждого, дорогу до вуза каждого с его транспортом, сколько человек готовы делить комнату, честность цены, риск мошенничества и посредников. Предлагайте варианты и голосуйте — лидер выбирает.")}</p></div></div>
   <div class="split">
     <div class="sticky"><div id="map" class="map"></div></div>
     <div class="list">
-      <h3>🗳 ${t("Варианты пати")} (${H.options.length})</h3>
+      <h3><i class='ti ti-checkbox' aria-hidden='true'></i> ${t("Варианты пати")} (${H.options.length})</h3>
       ${H.options.length ? H.options.map((o) => homeCard({}, o)).join("") : `<p class="muted small">${t("Пока пусто — нажмите «Предложить пати» на любом варианте ниже или в разделе «Жильё».")}</p>`}
-      <h3>🧠 ${t("ИИ-подбор для всей пати")}</h3>
-      ${H.picks.length ? H.picks.map((it) => homeCard(it)).join("") : `<div class="card empty">${t("Не нашли вариантов: попробуйте поднять бюджет или разрешить больше людей в комнате.")}</div>`}
+      <h3><i class='ti ti-sparkles' aria-hidden='true'></i> ${t("ИИ-подбор для всей пати")}</h3>
+      ${H.picks.length ? H.picks.map((it) => homeCard(it)).join("") : emptyState(t("Не нашли вариантов: попробуйте поднять бюджет или разрешить больше людей в комнате."))}
     </div>
   </div>`;
   const map = makeMap("map");
@@ -199,7 +207,7 @@ async function partyHomes() {
   const seen = new Set();
   [...H.options.map((o) => o.listing), ...H.picks.map((p) => p.listing)].forEach((l) => {
     if (seen.has(l.lid)) return; seen.add(l.lid);
-    const color = l.lid === H.chosen_lid ? "#FFB547" : l.is_broker ? "#6366F1" : "#0E7C66";
+    const color = l.lid === H.chosen_lid ? "#E2A03F" : l.is_broker ? "#5B4FA8" : "#2F7D5B";
     L.circleMarker([l.lat, l.lon], { radius: 8, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1 })
       .bindTooltip(`${l.rooms}${t("к")} · ${som(l.price)}`).on("click", () => $(`[data-lid="${l.lid}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }))
       .addTo(map);
@@ -216,7 +224,7 @@ function listingBadges(l) {
   return `<div class="badges">
     <span class="badge b-${l.verdict}">${t({ cheap: "подозрительно дёшево", fair: "честная цена", over: "дороже рынка" }[l.verdict])}</span>
     <span class="badge b-${l.risk_level}">${t({ low: "низкий риск", medium: "средний риск", high: "высокий риск" }[l.risk_level])} · ${pct(l.fraud_risk)}</span>
-    ${l.is_broker ? `<span class="badge b-broker" title="${esc(reasons(l.broker_reasons, LBL.broker))}">🧾 ${t("посредник")}</span>` : ""}
+    ${l.is_broker ? `<span class="badge b-broker" title="${esc(reasons(l.broker_reasons, LBL.broker))}"><i class='ti ti-receipt' aria-hidden='true'></i> ${t("посредник")}</span>` : ""}
     ${l.source !== "synthetic" ? `<span class="badge b-real">${t(l.source === "real" ? "реальное" : "от пользователя")}</span>` : `<span class="badge b-src">${t("демо")}</span>`}
   </div>${l.risk_level !== "low" && l.risk_reasons.length ? `<div class="reasons">${t("почему")}: ${esc(reasons(l.risk_reasons, LBL.risk))}</div>` : ""}`;
 }
@@ -226,7 +234,7 @@ async function shareTo(type, id) {
   const [chats, fr] = await Promise.all([api("/api/chats"), api("/api/friends")]);
   const targets = chats.items.filter((c) => c.kind === "party" || c.kind === "dm").map((c) => ({ channel: c.channel, title: c.title, kind: c.kind }));
   for (const f of fr.friends) if (!targets.some((x) => x.title === f.user.name && x.kind === "dm")) targets.push({ user: f.user.id, title: f.user.name, kind: "dm" });
-  modal(`<h3>${t("Отправить в чат")}</h3>${targets.length ? targets.map((x, i) => `<button class="share-target" data-i="${i}">${x.kind === "party" ? "🎮" : "💬"} ${esc(x.title)}</button>`).join("")
+  modal(`<h3>${t("Отправить в чат")}</h3>${targets.length ? targets.map((x, i) => `<button class="share-target" data-i="${i}">${x.kind === "party" ? "<i class='ti ti-users-group' aria-hidden='true'></i>" : "<i class='ti ti-message-circle' aria-hidden='true'></i>"} ${esc(x.title)}</button>`).join("")
     : `<p class="muted">${t("Пока некому отправить: добавьте друзей или вступите в пати.")}</p>`}`, (root, close) => {
     $$("[data-i]", root).forEach((b) => b.addEventListener("click", async () => {
       const x = targets[+b.dataset.i];

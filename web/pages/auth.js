@@ -197,7 +197,7 @@ const DEFAULT_PROFILE = () => ({
   name: "", gender: "м", age: 19, origin: "", university: unis()[0], district: S.meta.districts[0], occupation: "study",
   payment: "parents", deposit_ok: false, budget: 15000, transport: "transit", room_share_max: 2, hobbies: "", bedtime: 24,
   cleanliness: 3, guests: 3, noise: 3, smoking: false, ok_with_smoking: false, languages: ["русский"], interests: [],
-  zodiac: "", telegram: "", about: "", pref_gender: "any", pref_age_min: null, pref_age_max: null, privacy_home: "friends",
+  zodiac: "", telegram: "", about: "", pref_gender: "same", pref_age_min: null, pref_age_max: null, privacy_home: "friends",
   avatar: randomAvatar(),
 });
 
@@ -217,6 +217,10 @@ PAGES.register = function () {
         <div class="field"><label for="r-name">${t("Имя")}</label><input id="r-name" type="text" minlength="2" maxlength="40" required value="${esc(p.name)}"></div>
         <div class="row">${sel("r-gender", "Пол", [["м", "мужской"], ["ж", "женский"]], p.gender)}
           <div class="field"><label for="r-age">${t("Возраст")}</label><input id="r-age" type="number" min="16" max="60" required value="${p.age}"></div></div>
+        <div class="field"><label>${t("С кем готов жить")}</label>
+          <div class="seg seg-wide" id="r-pgender" role="radiogroup">${[["same", ""], ["any", "Неважно"]].map(([v, l]) =>
+            `<button type="button" role="radio" data-v="${v}" class="${p.pref_gender === v ? "on" : ""}" aria-checked="${p.pref_gender === v}">${l ? t(l) : ""}</button>`).join("")}</div>
+          <div class="hint">${t("Людей другого пола не будем предлагать в соседи. Поменять можно в профиле.")}</div></div>
         <p class="notice green small"><i class='ti ti-lock' aria-hidden='true'></i> ${t("Пароль хранится только как хэш (scrypt). Пол и возраст — только для фильтров, которые ты сам включишь.")}</p>`
         : REG[step - 1].html(p, true)}
         <div class="wizard-nav">
@@ -226,6 +230,16 @@ PAGES.register = function () {
       </form>
     </div>`;
     wireForm(view);
+    // «Только с девушками / парнями» — подпись зависит от выбранного пола
+    const sameLabel = () => { const b = $('#r-pgender [data-v="same"]'); if (b) b.textContent = t($("#r-gender").value === "ж" ? "Только с девушками" : "Только с парнями"); };
+    if (step === 0) {
+      sameLabel();
+      $("#r-gender").addEventListener("change", sameLabel);
+      $$("#r-pgender button").forEach((b) => b.addEventListener("click", () => {
+        p.pref_gender = b.dataset.v;
+        $$("#r-pgender button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
+      }));
+    }
     $("#back")?.addEventListener("click", () => { Object.assign(p, collectProfile(p)); step--; draw(); });
     $("#reg").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -303,7 +317,9 @@ PAGES.profile = function (mode) {
         <div class="actions-row"><a class="btn btn-ghost" href="#/people/friends"><i class='ti ti-heart-handshake' aria-hidden='true'></i> ${t("Друзья")}</a><a class="btn btn-ghost" href="#/check"><i class='ti ti-search' aria-hidden='true'></i> ${t("Проверить объявление")}</a><a class="btn btn-ghost" href="#/ai"><i class='ti ti-sparkles' aria-hidden='true'></i> ${t("Как работает ИИ")}</a></div>
         <hr><button class="btn btn-danger btn-small" id="delete">${t("Удалить аккаунт")}</button>
       </div>
-    </div>`;
+    </div>
+    <div class="split" id="story" style="margin-top:20px"></div>`;
+    storyBlock($("#story"), me).then(() => $("#story").classList.add("story-split"));
     $("#logout").addEventListener("click", async () => { await post("/api/auth/logout"); S.me = null; go("#/"); });
     telegramBox();
     $("#delete").addEventListener("click", async () => {

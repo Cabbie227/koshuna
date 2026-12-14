@@ -7,7 +7,8 @@ from server import auth, db, notify
 
 router = APIRouter(prefix="/api")
 
-PARTY_KINDS = ("party_invite", "party_request", "party_accepted", "party_joined", "home_chosen")
+PARTY_KINDS = ("party_invite", "party_request", "party_accepted", "party_joined", "party_kicked", "home_chosen",
+               "party_stage", "home_offer")
 
 
 @router.get("/notifications/count")
@@ -16,7 +17,7 @@ def count(user=Depends(auth.current_user)):
     rows = db.q("SELECT kind, COUNT(*) AS n FROM notifications WHERE user_id = ? AND is_read = 0 GROUP BY kind", (user["id"],))
     by = {r["kind"]: r["n"] for r in rows}
     return {"total": sum(by.values()), "party": sum(by.get(k, 0) for k in PARTY_KINDS), "chat": by.get("message", 0),
-            "people": by.get("friend_request", 0) + by.get("friend_accepted", 0)}
+            "people": by.get("friend_request", 0) + by.get("friend_accepted", 0) + by.get("review_new", 0)}
 
 
 @router.get("/notifications")

@@ -48,8 +48,10 @@ def add_friend(body: UserRef, user=Depends(auth.current_user)):
     other = db.q("SELECT * FROM users WHERE id = ?", (body.user_id,), one=True)
     if not other or other["id"] == user["id"]:
         raise HTTPException(404, "Пользователь не найден")
-    if other["is_demo"]:
-        raise HTTPException(400, "Это демо-профиль")
+    if other["is_demo"]:  # демо-профиль принимает заявку сразу — чтобы было видно, как работают друзья
+        db.ex("INSERT INTO friends (from_id, to_id, status) VALUES (?, ?, 'accepted') "
+              "ON CONFLICT(from_id, to_id) DO UPDATE SET status='accepted'", (user["id"], other["id"]))
+        return {"status": "accepted"}
     back = db.q("SELECT id FROM friends WHERE from_id = ? AND to_id = ?", (other["id"], user["id"]), one=True)
     if back:  # он уже звал меня в друзья — сразу взаимно
         db.ex("UPDATE friends SET status = 'accepted' WHERE id = ?", (back["id"],))
@@ -87,6 +89,23 @@ def dm_channel(a: int, b: int) -> str:
     return f"dm:{min(a, b)}:{max(a, b)}"
 
 
+DEMO_REPLY = ("Привет, {name}! Я демо-профиль: так выглядит переписка в koshuna. Живой человек ответил бы здесь, "
+              "а тебе пришло бы уведомление — в колокольчик и в Telegram, если подключишь бота.")
+
+
+def auto_reply_if_demo(channel: str, other_id: int, user: dict):
+    """Демо-профиль отвечает один раз за 30 минут — чтобы было видно, что переписка работает, и не было спама."""
+    other = db.q("SELECT id, is_demo FROM users WHERE id = ?", (other_id,), one=True)
+    if not other or not other["is_demo"]:
+        return
+    recent = db.q("SELECT 1 FROM messages WHERE channel = ? AND user_id = ? AND body LIKE ? AND created_at >= ?",
+                  (channel, other_id, "%демо-профиль%",
+                   time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() - 1800))), one=True)
+    if not recent:
+        db.ex("INSERT INTO messages (channel, user_id, body) VALUES (?, ?, ?)",
+              (channel, other_id, DEMO_REPLY.format(name=user["name"])))
+
+
 def check_access(channel: str, user: dict, write=False):
     """Кто может читать и писать в канал."""
     if channel.startswith("party:"):
@@ -104,8 +123,6 @@ def check_access(channel: str, user: dict, write=False):
         other = db.q("SELECT is_demo, is_banned FROM users WHERE id = ?", (b if a == user["id"] else a,), one=True)
         if not other:
             raise HTTPException(404, "Собеседник не найден")
-        if write and other["is_demo"]:
-            raise HTTPException(400, "Это демо-профиль — написать нельзя")
         return
     raise HTTPException(404, "Неизвестный чат")
 
@@ -189,6 +206,9 @@ def send(channel: str, body: MessageIn, user=Depends(auth.current_user)):
                 (channel, user["id"], text, body.attach_type, body.attach_id,
                  None if verdict["label"] == "ok" else verdict["label"], verdict["score"], int(verdict["hidden"])))
     _notify_chat(channel, user, verdict["hidden"])
+    if channel.startswith("dm:") and not verdict["hidden"]:
+        a, b = map(int, channel[3:].split(":"))
+        auto_reply_if_demo(channel, b if a == user["id"] else a, user)
     return {"id": mid, "flag": None if verdict["label"] == "ok" else verdict["label"], "hidden": verdict["hidden"]}
 
 

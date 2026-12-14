@@ -12,6 +12,8 @@
   reports        — жалобы на сообщения
   listings       — объявления, опубликованные пользователями
   notifications  — уведомления (колокольчик на сайте); tg_links — привязка Telegram для уведомлений
+  roommates      — кто с кем жил и сколько (основа для отзывов); reviews — отзывы о соседях
+  posts          — лента «Ищу соседей»
 Где лежит база:
   - по умолчанию SQLite-файл data/koshuna.db (путь меняется переменной KOSHUNA_DB) — для разработки и тестов;
   - если задана переменная DATABASE_URL — PostgreSQL (на Render: бесплатная база, данные не стираются
@@ -33,7 +35,7 @@ DB_PATH = Path(os.environ.get("KOSHUNA_DB", ROOT / "data" / "koshuna.db"))
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 PG = DATABASE_URL.startswith(("postgres://", "postgresql://"))
 # таблицы, у которых есть свой id (для них INSERT возвращает id новой строки)
-ID_TABLES = {"users", "parties", "party_invites", "friends", "messages", "listings", "notifications", "posts"}
+ID_TABLES = {"users", "parties", "party_invites", "friends", "messages", "listings", "notifications", "posts", "reviews"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -117,6 +119,20 @@ CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, is_read)
 CREATE TABLE IF NOT EXISTS tg_links (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     code TEXT UNIQUE NOT NULL, chat_id TEXT                -- chat_id появляется, когда человек нажал Start у бота
+);
+CREATE TABLE IF NOT EXISTS roommates (                   -- кто с кем жил: пара строк (a→b и b→a) на каждую пару
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    mate_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    party_id INTEGER, party_name TEXT DEFAULT '', since TEXT NOT NULL, until TEXT       -- until пусто — живут вместе сейчас
+);
+CREATE INDEX IF NOT EXISTS roommates_user ON roommates(user_id, mate_id);
+CREATE TABLE IF NOT EXISTS reviews (                     -- отзывы о соседе: пишут только те, кто жил с ним
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    target_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    rating INTEGER NOT NULL, tags TEXT DEFAULT '', body TEXT DEFAULT '',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (author_id, target_id)
 );
 CREATE TABLE IF NOT EXISTS posts (                       -- лента «Ищу соседей»: короткие запросы, живут 14 дней
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -211,6 +227,18 @@ def ex(sql: str, args=()) -> int:
         return cur.lastrowid if table and not PG else cur.rowcount
 
 
+def many(sql: str, rows: list) -> None:
+    """Вставить много строк одним соединением (для демо-данных при старте)."""
+    if not rows:
+        return
+    with connect() as con:
+        if PG:
+            with con.cursor() as cur:
+                cur.executemany(_pg_sql(sql), [_pg_args(r) for r in rows])
+        else:
+            con.executemany(sql, rows)
+
+
 def df(sql: str, args=()) -> pd.DataFrame:
     with connect() as con:
         cur = _run(con, sql, args)
@@ -228,7 +256,11 @@ def random_avatar(rng) -> str:
 
 
 # Колонки, добавленные после первого запуска: на уже существующей базе дописываем их через ALTER TABLE
-NEW_COLUMNS = {"listings": [("address", "TEXT DEFAULT ''"), ("max_people", "INTEGER"),
+NEW_COLUMNS = {"parties": [("gender", "TEXT DEFAULT 'any'"),   # кто может жить в пати: any / м / ж
+                           ("stage", "TEXT DEFAULT 'people'"),  # people — ищем соседей, home — ищем квартиру, living — живём
+                           ("moved_in", "TEXT")],               # дата заезда (для счётчика «живём вместе N дней»)
+               "roommates": [("party_id", "INTEGER")],
+               "listings": [("address", "TEXT DEFAULT ''"), ("max_people", "INTEGER"),
                             ("utilities", "INTEGER DEFAULT 0"), ("deposit", "INTEGER DEFAULT 0")]}
 
 

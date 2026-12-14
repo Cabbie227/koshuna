@@ -31,11 +31,15 @@ TG_TEXT = {
     "party_invite": "Тебя позвали в пати «{party}»",
     "party_request": "{who} просится в твою пати «{party}»",
     "party_accepted": "Тебя приняли в пати «{party}»",
+    "party_kicked": "Лидер убрал тебя из пати «{party}»",
     "party_joined": "{who} вступил(а) в пати «{party}»",
     "friend_request": "{who} хочет добавить тебя в друзья",
     "friend_accepted": "{who} теперь твой друг",
     "message": "Новое сообщение от {who} в чате «{chat}»",
     "home_chosen": "Пати «{party}» выбрала квартиру",
+    "party_stage": "Пати «{party}» теперь: {stage}",
+    "home_offer": "{who} предлагает квартиру пати «{party}»",
+    "review_new": "{who} оставил(а) тебе отзыв как соседу",
 }
 
 

@@ -74,6 +74,7 @@ class PartyIn(BaseModel):
     university: Optional[str] = None
     district: Optional[str] = None
     is_open: bool = True
+    gender: Literal["any", "м", "ж"] = "any"   # «только девушки» / «только парни» / неважно
 
 
 class UserRef(BaseModel):

@@ -66,6 +66,9 @@ def feed(scope: str = "all", user=Depends(auth.current_user)):
     # «Ищу соседку» видят девушки, «ищу соседа» — парни; пати со свободным местом — все, кого пускают фильтры.
     def fits(r):
         a = by_id.get(r["user_id"])
+        party = r["party_id"] and db.q("SELECT gender FROM parties WHERE id = ?", (r["party_id"],), one=True)
+        if party and (party["gender"] or "any") not in ("any", user["gender"]):
+            return False
         return (a is not None and (r["party_id"] or a["gender"] == user["gender"])
                 and party_ai.allowed_with(user, a) and party_ai.allowed_with(a, user))
     demo = sorted((r for r in rows if r["author_demo"] and fits(r)), key=lambda r: -(score(r) or 0))

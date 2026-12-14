@@ -36,6 +36,7 @@ const exampleTag = (u) => (u.is_demo ? `<span class="example-tag" title="${t("Д
 async function feedTab() {
   const box = $("#tab");
   const L = await api("/api/party").catch(() => ({}));
+  S.myParty = L.party || null;
   const leader = L.party && L.party.leader_id === S.me.id;
   box.innerHTML = `
   <form class="sheet composer" id="post-form">
@@ -87,11 +88,12 @@ function postRow(x) {
   const free = p ? p.size_max - p.size : 0;
   const actions = x.mine
     ? `<button class="btn btn-small btn-danger" data-del-post="${x.id}">${t("Удалить")}</button>`
-    : u.is_demo ? ""
-    : p && !x.in_my_party ? `<button class="btn btn-small" data-request="${p.id}">${t("Попроситься в пати")}</button>
-        <button class="btn btn-small btn-ghost" data-dm="${u.id}"><i class='ti ti-message-circle' aria-hidden='true'></i> ${t("Написать")}</button>`
+    : p && !x.in_my_party ? `${p.is_demo ? "" : `<button class="btn btn-small" data-request="${p.id}">${t("Попроситься в пати")}</button>`}
+        <button class="btn btn-small btn-ghost" data-dm="${u.id}"><i class='ti ti-message-circle' aria-hidden='true'></i> ${t("Написать")}</button>
+        ${u.is_friend ? "" : `<button class="btn btn-small btn-ghost" data-friend="${u.id}"><i class='ti ti-user-plus' aria-hidden='true'></i> ${t("В друзья")}</button>`}`
     : `<button class="btn btn-small btn-ghost" data-dm="${u.id}"><i class='ti ti-message-circle' aria-hidden='true'></i> ${t("Написать")}</button>
-        ${!u.party ? `<button class="btn btn-small btn-ghost" data-pinvite="${u.id}"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Позвать в пати")}</button>` : ""}`;
+        ${u.is_friend ? "" : `<button class="btn btn-small btn-ghost" data-friend="${u.id}"><i class='ti ti-user-plus' aria-hidden='true'></i> ${t("В друзья")}</button>`}
+        ${!u.party && S.myParty ? `<button class="btn btn-small btn-ghost" data-pinvite="${u.id}"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Позвать в пати")}</button>` : ""}`;
   return `<article class="row-item${x.mine ? " mine" : ""}">
     <a href="#/u/${u.id}" aria-hidden="true" tabindex="-1">${avatarSVG(u.avatar, { size: 44 })}</a>
     <div>
@@ -112,6 +114,7 @@ function postRow(x) {
 // ---------- анкеты ----------
 async function peopleTab(scope) {
   const box = $("#tab");
+  S.myParty = (await api("/api/party").catch(() => ({}))).party || null;
   box.innerHTML = `
   <div class="section-head"><div class="seg">${[["all", "Все"], ["uni", "Мой вуз"], ["no_party", "Без пати"], ["friends", "Друзья"]].map(([s, l]) =>
     `<a class="${s === scope ? "on" : ""}" href="#/people/${s}">${t(l)}</a>`).join("")}</div>
@@ -152,47 +155,73 @@ function personRow(u) {
 // карточка для подбора и других мест, где нужна плитка
 function personCard(u) { return `<div class="sheet">${personRow(u)}</div>`; }
 function personButtons(u) {
-  if (u.is_demo) return "";
   return `<button class="btn btn-small btn-ghost" data-dm="${u.id}"><i class='ti ti-message-circle' aria-hidden='true'></i> ${t("Написать")}</button>
-    ${u.is_friend ? "" : `<button class="btn btn-small btn-ghost" data-friend="${u.id}"><i class='ti ti-heart-handshake' aria-hidden='true'></i> ${t("В друзья")}</button>`}
-    ${!u.party ? `<button class="btn btn-small btn-ghost" data-pinvite="${u.id}"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Позвать в пати")}</button>` : ""}`;
+    ${u.is_friend ? "" : `<button class="btn btn-small btn-ghost" data-friend="${u.id}"><i class='ti ti-user-plus' aria-hidden='true'></i> ${t("В друзья")}</button>`}
+    ${!u.party && S.myParty ? `<button class="btn btn-small btn-ghost" data-pinvite="${u.id}"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Позвать в пати")}</button>` : ""}`;
 }
 
-// ---------- открытые пати ----------
+// ---------- пати: ищут соседей / ищут квартиру / уже живут вместе ----------
 async function partiesTab() {
   const box = $("#tab");
   const L = await api("/api/party");
+  let stage = "people", scope = "open";
   box.innerHTML = `
-  <div class="section-head"><div class="seg"><button class="on" data-scope="open">${t("Все")}</button><button data-scope="uni">${t("Мой вуз")}</button></div>
-    ${L.party ? `<a class="btn btn-small btn-ghost" href="#/party">${t("Моя пати")}</a>` : `<button class="btn btn-small" id="create">${t("Создать пати")}</button>`}</div>
-  <div class="sheet" id="parties"><div class="spinner"></div></div>`;
+  <div class="section-head"><div class="seg" id="st-seg">${STAGES.map(([k, label, icon], i) =>
+    `<button class="${i ? "" : "on"}" data-stage="${k}">${ic(icon)} ${t(STAGE_THEY[k])}</button>`).join("")}</div>
+    <div class="seg" id="sc-seg"><button class="on" data-scope="open">${t("Все")}</button><button data-scope="uni">${t("Мой вуз")}</button></div></div>
+  <p class="muted small" id="st-note"></p>
+  <div class="sheet" id="parties"><div class="spinner"></div></div>
+  <p class="small" style="margin-top:14px">${L.party ? `<a href="#/party">${t("Перейти в мою пати")}</a>` : `<button class="btn btn-small" id="create">${ic("users-plus")} ${t("Создать свою пати")}</button>`}</p>`;
   $("#create")?.addEventListener("click", () => partyForm(null));
-  const load = async (scope) => {
-    const { items } = await api(`/api/parties?scope=${scope}`);
-    $("#parties").innerHTML = items.length ? items.map((p) => partyRow(p, !!L.party)).join("") : emptyState(t("Открытых пати пока нет — создай первую!"));
+  const NOTE = {
+    people: "Открытые пати со свободными местами. Процент — какой станет совместимость пати, если ты вступишь.",
+    home: "Эти пати уже собрались и ищут жильё. Сдаёшь квартиру? Предложи её — она появится в их вариантах.",
+    living: "Пати, которые нашли квартиру и живут вместе. Счётчик — сколько дней под одной крышей.",
+  };
+  let mine = null;
+  const load = async () => {
+    $("#st-note").textContent = t(NOTE[stage]);
+    const { items } = await api(`/api/parties?scope=${scope}&stage=${stage}`);
+    $("#parties").innerHTML = items.length ? items.map((p) => partyRow(p, !!L.party)).join("")
+      : emptyState(t({ people: "Открытых пати пока нет — создай первую!", home: "Сейчас никто не ищет квартиру.", living: "Пока никто не отметил, что живёт вместе." }[stage]));
+    wirePersonButtons(box);
     $$("[data-request]", box).forEach((b) => b.addEventListener("click", async () => {
       if (await act(() => post(`/api/parties/${b.dataset.request}/request`), t("Заявка отправлена — решает лидер"))) b.disabled = true;
     }));
     $$("[data-share-party]", box).forEach((b) => b.addEventListener("click", () => shareTo("party", b.dataset.shareParty)));
+    $$("[data-offer]", box).forEach((b) => b.addEventListener("click", async () => {
+      mine = mine || (await api("/api/my/listings")).items;
+      if (!mine.length) return go("#/sell");
+      offerModal(items.find((p) => p.id === +b.dataset.offer), mine, load);
+    }));
   };
-  $$(".section-head .seg button", box).forEach((b) => b.addEventListener("click", () => {
-    $$(".section-head .seg button", box).forEach((x) => x.classList.toggle("on", x === b)); load(b.dataset.scope);
+  $$("#st-seg button").forEach((b) => b.addEventListener("click", () => {
+    $$("#st-seg button").forEach((x) => x.classList.toggle("on", x === b)); stage = b.dataset.stage; load();
   }));
-  await load("open");
+  $$("#sc-seg button").forEach((b) => b.addEventListener("click", () => {
+    $$("#sc-seg button").forEach((x) => x.classList.toggle("on", x === b)); scope = b.dataset.scope; load();
+  }));
+  await load();
 }
 
 function partyRow(p, inParty) {
   const free = p.size_max - p.size;
+  const leaderBtn = p.leader_id && p.leader_id !== S.me.id
+    ? `<button class="btn btn-small btn-ghost" data-dm="${p.leader_id}">${ic("message-circle")} ${t("Написать лидеру")}</button>` : "";
+  const main = p.stage === "home" ? `<button class="btn btn-small" data-offer="${p.id}">${ic("home-share")} ${t("Предложить квартиру")}</button>`
+    : p.stage === "people" && !p.is_demo && !inParty ? `<button class="btn btn-small" data-request="${p.id}" ${!free ? "disabled" : ""}>${t("Попроситься")}</button>` : "";
   return `<article class="row-item">
-    <span class="party-inset" style="margin:0;padding:6px 8px"><span class="stack">${p.members.slice(0, 3).map((m) => avatarSVG(m.avatar, { size: 30 })).join("")}</span></span>
+    <span class="party-inset" style="margin:0;padding:6px 8px"><span class="stack">${p.members.slice(0, 3).map((m) => `<a href="#/u/${m.id}">${avatarSVG(m.avatar, { size: 30 })}</a>`).join("")}</span></span>
     <div>
-      <div class="who"><b>${esc(p.name)}</b>${p.is_demo ? `<span class="example-tag">${t("пример")}</span>` : ""}<span class="meta">${t("{a} из {b}", { a: p.size, b: p.size_max })}, ${esc(p.university || "—")}</span></div>
-      <div class="meta">${p.budget_pp ? t("до {x} на человека", { x: som(p.budget_pp) }) : ""}${p.budget_pp && free ? ", " : ""}${t("свободно мест: {x}", { x: free })}</div>
-      ${p.description ? `<p class="text">${esc(p.description)}</p>` : ""}
-      <div class="actions-row">${p.is_demo || inParty ? "" : `<button class="btn btn-small" data-request="${p.id}" ${!free ? "disabled" : ""}>${t("Попроситься")}</button>`}
-        <button class="btn btn-small btn-ghost" data-share-party="${p.id}">${t("Отправить")}</button></div>
+      <div class="who"><b>${esc(p.name)}</b>${p.is_demo ? `<span class="example-tag">${t("пример")}</span>` : ""}${p.gender && p.gender !== "any" ? `<span class="example-tag">${t(GENDER_ONLY[p.gender])}</span>` : ""}<span class="meta">${t("{a} из {b}", { a: p.size, b: p.size_max })}, ${esc(p.university || "—")}</span></div>
+      <div class="meta">${stageChip(p)} ${p.budget_pp ? t("до {x} на человека", { x: som(p.budget_pp) }) : ""}${p.stage === "people" && free ? `, ${t("свободно мест: {x}", { x: free })}` : ""}</div>
+      ${p.description && p.description !== "Демо-пати" ? `<p class="text">${esc(p.description)}</p>` : ""}
+      ${badgesRow(p.badges)}
+      <div class="actions-row">${main}${leaderBtn}
+        <button class="btn btn-small btn-quiet" data-share-party="${p.id}">${ic("send")} ${t("Отправить")}</button></div>
     </div>
-    ${p.my_fit != null ? `<div class="score-col" style="color:${compatColor(p.my_fit)}"><b>${pct(p.my_fit)}</b><small>${t("с тобой")}</small></div>` : "<span></span>"}
+    ${p.stage === "people" && p.my_fit != null ? `<div class="score-col" style="color:${compatColor(p.my_fit)}"><b>${pct(p.my_fit)}</b><small>${t("с тобой")}</small></div>`
+      : p.stage === "living" && p.days_together != null ? `<div class="score-col days-col"><b>${p.days_together}</b><small>${t("дней вместе")}</small></div>` : "<span></span>"}
   </article>`;
 }
 function wirePersonButtons(root) {
@@ -209,36 +238,52 @@ function wirePersonButtons(root) {
   }));
 }
 
-PAGES.u = async function (id) {
+PAGES.u = async function (id, sub) {
   if (+id === S.me.id) return go("#/profile");
-  const u = await api(`/api/users/${id}`);
+  const [u, L] = await Promise.all([api(`/api/users/${id}`), api("/api/party").catch(() => ({}))]);
   const fs = u.friend_status;
+  const canKick = L.party && L.party.leader_id === S.me.id && L.members?.some((m) => m.id === u.id);
+  const inMine = L.members?.some((m) => m.id === u.id);
   view.innerHTML = `
-  <div class="split">
-    <div class="card profile-card">
-      <div class="profile-head">${avatarSVG(u.avatar, { size: 120 })}
-        <div><h2>${nameLine(u)}</h2><div class="muted">${u.gender === "ж" ? t("женский") : t("мужской")}, ${u.age}${u.origin ? " · " + esc(u.origin) : ""}</div>
-          ${u.telegram ? `<a href="https://t.me/${encodeURIComponent(u.telegram)}" target="_blank" rel="noopener noreferrer"><i class='ti ti-brand-telegram' aria-hidden='true'></i> @${esc(u.telegram)}</a>` : ""}</div>
-        <div class="pct" style="color:${compatColor(u.compatibility)}">${pct(u.compatibility)}<small class="muted" style="display:block;font-size:.75rem">${t("совместимость")}</small></div></div>
-      <div style="margin:10px 0">${whyText(u.why)}</div>
-      ${profileFacts(u)}
-      ${u.party ? `<div class="notice green"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("В пати")} <b>«${esc(u.party.name)}»</b>${u.party.home ? ` · <i class='ti ti-home' aria-hidden='true'></i> ${t("выбрали")}: ${u.party.home.rooms}${t("к")}, ${esc(u.party.home.district)}, ${som(u.party.home.price)}` : ""}</div>` : ""}
-      <div class="actions-row">${u.is_demo ? `<span class="muted small">${t("демо-профиль: написать и пригласить нельзя")}</span>` : `
-        <button class="btn btn-small" data-dm="${u.id}"><i class='ti ti-message-circle' aria-hidden='true'></i> ${t("Написать")}</button>
-        ${fs === "accepted" ? `<button class="btn btn-small btn-ghost" id="unfriend">${t("Удалить из друзей")}</button>`
-          : fs === "sent" ? `<span class="muted small">${t("заявка в друзья отправлена")}</span>`
-          : fs === "incoming" ? `<button class="btn btn-small" id="accept-fr">${t("Принять в друзья")}</button>`
-          : `<button class="btn btn-small btn-ghost" data-friend="${u.id}"><i class='ti ti-heart-handshake' aria-hidden='true'></i> ${t("В друзья")}</button>`}
-        ${!u.party ? `<button class="btn btn-small btn-ghost" data-pinvite="${u.id}"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Позвать в пати")}</button>` : ""}`}</div>
+  <div class="person-page">
+    <section class="card person-hero">
+      ${avatarSVG(u.avatar, { size: 112 })}
+      <div class="grow">
+        <h1 class="person-name">${nameLine(u)}${u.is_demo ? ` <span class="example-tag">${t("пример")}</span>` : ""}</h1>
+        <div class="muted">${u.gender === "ж" ? t("женский") : t("мужской")}, ${u.age}, ${esc(u.university)}${u.origin ? `, ${esc(u.origin)}` : ""}</div>
+        ${u.party ? `<div class="small" style="margin-top:4px">${ic("users-group")} ${inMine ? t("в твоей пати") : `${t("В пати")} «${esc(u.party.name)}»`}</div>` : ""}
+        ${u.telegram ? `<a class="small" href="https://t.me/${encodeURIComponent(u.telegram)}" target="_blank" rel="noopener noreferrer">${ic("brand-telegram")} @${esc(u.telegram)}</a>` : ""}
+        <div class="actions-row person-actions">
+          <button class="btn" data-dm="${u.id}">${ic("message-circle")} ${t("Написать")}</button>
+          ${fs === "accepted" ? `<span class="hc-state">${ic("heart-handshake")} ${t("вы друзья")}</span>`
+            : fs === "sent" ? `<span class="hc-state">${ic("clock")} ${t("заявка в друзья отправлена")}</span>`
+            : fs === "incoming" ? `<button class="btn btn-ghost" id="accept-fr">${ic("user-check")} ${t("Принять в друзья")}</button>`
+            : `<button class="btn btn-ghost" data-friend="${u.id}">${ic("user-plus")} ${t("В друзья")}</button>`}
+          ${!u.party && L.party ? `<button class="btn btn-ghost" data-pinvite="${u.id}">${ic("users-group")} ${t("Позвать в пати")}</button>` : ""}
+          ${canKick ? `<button class="btn btn-danger" id="kick">${ic("user-minus")} ${t("Удалить из пати")}</button>` : ""}
+          ${fs === "accepted" ? `<button class="btn btn-quiet" id="unfriend">${t("Удалить из друзей")}</button>` : ""}
+        </div>
+        ${u.is_demo ? `<p class="muted small" style="margin:8px 0 0">${t("Это демо-профиль: он отвечает автоматически и сразу принимает заявки — чтобы было видно, как всё работает.")}</p>` : ""}
+      </div>
+      <div class="score-col" style="color:${compatColor(u.compatibility)}"><b>${pct(u.compatibility)}</b><small>${t("совместимость")}</small></div>
+    </section>
+    <div class="split person-split">
+      <div>
+        <section class="card"><h3>${t("Почему такой процент")}</h3><div style="margin-bottom:10px">${whyText(u.why)}</div>${profileFacts(u)}</section>
+        ${S.me.is_moderator ? `<section class="card"><h3>${ic("shield-check")} ${t("Модерация")}</h3><div class="actions-row">
+          <button class="btn btn-small" data-mod="${u.verified ? "unverify" : "verify"}">${u.verified ? t("Снять галочку") : ic("rosette-discount-check") + " " + t("Проверен")}</button>
+          <button class="btn btn-small btn-danger" data-mod="ban">${t("Заблокировать")}</button><button class="btn btn-small btn-ghost" data-mod="unban">${t("Разблокировать")}</button></div></section>` : ""}
+      </div>
+      <div id="story"><div class="spinner"></div></div>
     </div>
-    ${S.me.is_moderator ? `<div class="card"><h3><i class='ti ti-shield-check' aria-hidden='true'></i> ${t("Модерация")}</h3><div class="actions-row">
-      <button class="btn btn-small" data-mod="${u.verified ? "unverify" : "verify"}">${u.verified ? t("Снять галочку") : "<i class='ti ti-rosette-discount-check' aria-hidden='true'></i> " + t("Проверен")}</button>
-      <button class="btn btn-small btn-danger" data-mod="ban">${t("Заблокировать")}</button><button class="btn btn-small btn-ghost" data-mod="unban">${t("Разблокировать")}</button></div></div>` : ""}
   </div>`;
   wirePersonButtons(view);
+  $$("[data-friend]", view).forEach((b) => b.addEventListener("click", () => setTimeout(router, 400)));
+  $("#kick")?.addEventListener("click", async () => { if (await kickMember(u.id, u.name)) go("#/party"); });
   $("#unfriend")?.addEventListener("click", async () => { await act(() => api(`/api/friends/${u.id}`, { method: "DELETE" })); router(); });
   $("#accept-fr")?.addEventListener("click", async () => { await act(() => post(`/api/friends/${u.friend_request_id}/accept`)); router(); });
   $$("[data-mod]").forEach((b) => b.addEventListener("click", async () => { await act(() => post(`/api/mod/users/${u.id}/${b.dataset.mod}`), t("Готово")); router(); }));
+  await storyBlock($("#story"), u, sub === "review");
 };
 
 PAGES.mod = async function () {

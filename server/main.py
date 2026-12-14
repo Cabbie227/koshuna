@@ -14,12 +14,13 @@ from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
 from server import notify
-from server.routes import accounts, demo, listings, notifications, parties, posts, social
+from server.routes import accounts, demo, life, listings, notifications, parties, posts, social
 
 ROOT = Path(__file__).resolve().parents[1]
 
 app = FastAPI(title="koshuna API", version="2.0")
-for r in (accounts.router, demo.router, notifications.router, parties.router, posts.router, social.router, listings.router):
+for r in (accounts.router, demo.router, life.router, notifications.router, parties.router, posts.router, social.router,
+          listings.router):
     app.include_router(r)
 
 
@@ -33,6 +34,7 @@ async def no_stale_frontend(request: Request, call_next):
 
 
 posts.seed_demo_posts()  # лента «Ищу соседей» не пустая даже на свежей базе
+life.seed_demo_life()    # статусы демо-пати, история соседства и отзывы демо-людей
 notify.setup_webhook()  # если задан TELEGRAM_BOT_TOKEN — сообщаем Telegram адрес для сообщений боту
 
 

@@ -288,3 +288,97 @@ def test_roommate_feed():
     assert post["party"]["name"] == "Джал Crew" and post["party"]["size"] == 1
     assert b.delete(f"/api/posts/{pid}").status_code == 403
     assert a.delete(f"/api/posts/{pid}").status_code == 200
+
+
+def test_party_gender_and_kick():
+    """Пати «только девушки»: парня не зовут и не пускают; лидер может удалить участника, тот получает уведомление."""
+    lead = register("Айым", "aiym@test.kg", gender="ж")
+    girl = register("Бегимай", "begimai@test.kg", gender="ж")
+    boy = register("Эмир", "emir@test.kg")
+    assert boy.post("/api/parties", json={"name": "Девичья", "size_max": 3, "gender": "ж"}).status_code == 400
+    pid = lead.post("/api/parties", json={"name": "Девичья", "size_max": 3, "gender": "ж"}).json()["id"]
+    assert lead.get("/api/party").json()["party"]["gender"] == "ж"
+    assert all(p["id"] != pid for p in boy.get("/api/parties").json()["items"])           # парню её не показывают
+    assert any(p["id"] == pid for p in girl.get("/api/parties").json()["items"])
+    assert boy.post(f"/api/parties/{pid}/request").status_code == 400
+    assert lead.post("/api/party/invite", json={"user_id": boy.uid}).status_code == 400
+    assert all(x["gender"] == "ж" for x in lead.get("/api/party/suggest").json()["items"])
+    assert lead.post("/api/party/invite", json={"user_id": girl.uid}).json()["status"] == "invited"
+    iid = next(x["id"] for x in girl.get("/api/party").json()["invites"])
+    assert girl.post(f"/api/party-invites/{iid}/accept").status_code == 200
+    body = {"name": "Девичья", "size_max": 3}
+    assert lead.put("/api/parties/mine", json=body | {"gender": "м"}).status_code == 409    # в пати уже девушки
+    assert lead.put("/api/parties/mine", json=body | {"gender": "any"}).status_code == 200  # «девушки и парни» — можно
+    # удалить из пати может только лидер и только участника
+    assert girl.post("/api/party/kick", json={"user_id": lead.uid}).status_code == 403
+    assert lead.post("/api/party/kick", json={"user_id": boy.uid}).status_code == 404
+    assert lead.post("/api/party/kick", json={"user_id": girl.uid}).status_code == 200
+    assert girl.get("/api/party").json()["party"] is None
+    assert any(n["kind"] == "party_kicked" for n in girl.get("/api/notifications").json()["items"])
+    assert girl.post(f"/api/parties/{pid}/request").status_code == 200                   # может попроситься снова
+
+
+def test_party_life_reviews_and_offers():
+    """Статус пати, счётчик, ачивки, отзыв только после 14 дней вместе, хозяин предлагает квартиру, демо-профили отвечают."""
+    from datetime import date, timedelta
+    lead = register("Нурсултан", "nursultan@test.kg")
+    mate = register("Ислам", "islam@test.kg")
+    host = register("Хозяин", "host@test.kg", age=45)
+    lead.post("/api/parties", json={"name": "Восток-5", "size_max": 2, "gender": "м"})
+    assert lead.post("/api/party/invite", json={"user_id": mate.uid}).json()["status"] == "invited"
+    iid = next(x["id"] for x in mate.get("/api/party").json()["invites"])
+    mate.post(f"/api/party-invites/{iid}/accept")
+    # отзыв до совместной жизни — нельзя
+    assert mate.post(f"/api/users/{lead.uid}/review", json={"rating": 5}).status_code == 403
+    # «ищем квартиру»: пати видна хозяину, он предлагает своё объявление
+    assert mate.post("/api/party/stage", json={"stage": "home"}).status_code == 403          # статус меняет лидер
+    assert lead.post("/api/party/stage", json={"stage": "home"}).status_code == 200
+    looking = host.get("/api/parties/looking").json()["items"]
+    pid = next(p["id"] for p in looking if p["name"] == "Восток-5")
+    flat = dict(lat=42.8746, lon=74.6033, rooms=2, area=50, floor=3, total_floors=9, renovation="косметический",
+                furnished=True, price=30000, description="Можно студентам", address="Восток-5, 12", max_people=2)
+    lid = host.post("/api/listings", json=flat).json()["lid"]
+    assert host.post(f"/api/parties/{pid}/offer", json={"lid": "s1"}).status_code == 403    # только своё объявление
+    r = host.post(f"/api/parties/{pid}/offer", json={"lid": lid}).json()
+    assert lid in {x["lid"] for x in lead.get("/api/party/homes").json()["options"]}      # квартира — в вариантах пати
+    assert any(m["attachment"] and m["attachment"]["type"] == "listing"
+               for m in lead.get(f"/api/chat?channel={r['channel']}").json()["items"])
+    assert any(n["kind"] == "home_offer" for n in mate.get("/api/notifications").json()["items"])
+    assert lid in next(p for p in host.get("/api/parties/looking").json()["items"] if p["id"] == pid)["offered"]
+    # «живём вместе»: дата заезда не в будущем; счётчик и ачивки
+    future = (date.today() + timedelta(days=3)).isoformat()
+    assert lead.post("/api/party/stage", json={"stage": "living", "moved_in": future}).status_code == 422
+    moved = (date.today() - timedelta(days=40)).isoformat()
+    assert lead.post("/api/party/stage", json={"stage": "living", "moved_in": moved}).status_code == 200
+    p = lead.get("/api/party").json()["party"]
+    assert p["stage"] == "living" and p["days_together"] == 40
+    assert {b["key"] for b in p["badges"] if b["earned"]} >= {"full", "home", "month"}
+    living = host.get("/api/parties", params={"stage": "living"}).json()["items"]
+    assert any(x["id"] == pid for x in living)
+    # отзыв: можно, переписать можно, чужому (не жил вместе) — нельзя, теги только из списка
+    body = {"rating": 4, "tags": ["тихий", "платит вовремя", "выдуманный"], "body": "Жили спокойно"}
+    assert mate.post(f"/api/users/{lead.uid}/review", json=body).status_code == 200
+    assert mate.post(f"/api/users/{lead.uid}/review", json=body | {"rating": 5}).status_code == 200
+    st = host.get(f"/api/users/{lead.uid}/story").json()
+    assert st["reviews"]["count"] == 1 and st["reviews"]["avg"] == 5 and st["reviews"]["items"][0]["tags"] == ["тихий", "платит вовремя"]
+    assert not st["can_review"] and host.post(f"/api/users/{lead.uid}/review", json={"rating": 1}).status_code == 403
+    assert st["stays"][0]["days"] == 40 and st["stays"][0]["until"] is None
+    assert any(n["kind"] == "review_new" for n in lead.get("/api/notifications").json()["items"])
+    # ушёл из пати — соседство закрыто, но отзыв написать всё ещё можно (жили же)
+    mate.post("/api/party/leave")
+    assert mate.get(f"/api/users/{lead.uid}/story").json()["can_review"]
+    assert lead.get(f"/api/users/{lead.uid}/story").json()["stays"][0]["until"] is not None
+
+
+def test_demo_profiles_respond():
+    """Демо-профили «живые»: в друзья — сразу, в личке отвечают один раз, в пати вступают сразу."""
+    c = register("Жюри", "jury@test.kg")
+    demo = next(u for u in c.get("/api/people").json()["items"] if u["is_demo"] and not u["party"])
+    assert c.post("/api/friends", json={"user_id": demo["id"]}).json()["status"] == "accepted"
+    ch = c.post("/api/dm", json={"user_id": demo["id"]}).json()["channel"]
+    for text in ("Привет!", "Ещё раз привет"):
+        assert c.post(f"/api/chat?channel={ch}", json={"body": text}).status_code == 200
+    msgs = c.get(f"/api/chat?channel={ch}").json()["items"]
+    assert sum("демо-профиль" in m["body"] for m in msgs) == 1          # автоответ один, без спама
+    c.post("/api/parties", json={"name": "Жюри", "size_max": 3})
+    assert c.post("/api/party/invite", json={"user_id": demo["id"]}).json()["status"] == "joined"

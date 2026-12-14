@@ -210,6 +210,10 @@ function renderChrome(route) {
       <a href="https://github.com/Cabbie227/koshuna" target="_blank" rel="noopener noreferrer"><i class='ti ti-brand-github' aria-hidden='true'></i> GitHub</a></nav></div>`;
   const tabs = [...NAV.slice(0, 4), ["profile", "Профиль", "<i class='ti ti-user' aria-hidden='true'></i>"]];
   $("#tabbar").innerHTML = tabs.map(([r, label, ic]) => `<a href="#/${r}" class="${base === r ? "active" : ""}"><span>${ic}${nb(r)}</span>${t(label)}</a>`).join("");
+  const dark = document.documentElement.dataset.theme === "dark";
+  $("#theme").innerHTML = `<i class='ti ti-${dark ? "sun" : "moon"}' aria-hidden='true'></i>`;
+  $("#theme").setAttribute("aria-label", t(dark ? "Светлая тема" : "Тёмная тема"));
+  $("#theme").title = t(dark ? "Светлая тема" : "Тёмная тема");
   $("#lang").innerHTML = LANGS.map(([code, short, full]) =>
     `<button type="button" data-lang="${code}" class="${S.lang === code ? "on" : ""}" aria-pressed="${S.lang === code}" title="${full}">${short}</button>`).join("");
   $("#me-btn").innerHTML = S.me
@@ -249,6 +253,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     const b = e.target.closest("[data-lang]");
     if (!b || b.dataset.lang === S.lang) return;
     S.lang = b.dataset.lang; localStorage.setItem("lang", S.lang); router();
+  });
+  $("#theme").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("theme", next);
+    renderChrome(location.hash.replace(/^#\/?/, ""));
   });
   view.innerHTML = `<div class="spinner"></div>`;
   try { [S.meta] = await Promise.all([api("/api/meta"), loadMe()]); }
@@ -305,15 +315,15 @@ function tunduk(seats, pairs = [], score = null, { label = "совместимо
     const tx = .25 * x1 + .5 * cx + .25 * x2, ty = .25 * y1 + .5 * cy + .25 * y2;
     const dl = `style="--d:${(0.25 + li * 0.22).toFixed(2)}s"`;
     return `<path class="t-arc${weak ? " weak" : ""}" ${dl} pathLength="1" d="M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="${w.toFixed(1)}" stroke-linecap="round" ${weak ? 'stroke-dasharray="0.004 0.025"' : ""}/>`
-      + (showLabels ? `<g class="t-lbl" ${dl}><g transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)})"><rect x="-27" y="-15" width="54" height="30" rx="15" fill="${color}" stroke="#fff" stroke-width="3"/>
+      + (showLabels ? `<g class="t-lbl" ${dl}><g transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)})"><rect x="-27" y="-15" width="54" height="30" rx="15" fill="${color}" style="stroke:var(--sheet)" stroke-width="3"/>
         <text text-anchor="middle" dy="5" fill="#fff" font-family="Golos Text, sans-serif" font-weight="700" font-size="14">${Math.round(p * 100)}%</text></g></g>` : "");
   }).join("");
   const slats = [-64, 0, 64].map((o) => `<path d="M${CX - 160} ${CY + o} Q${CX} ${CY + o * 0.2} ${CX + 160} ${CY + o}"/><path d="M${CX + o} ${CY - 160} Q${CX + o * 0.2} ${CY} ${CX + o} ${CY + 160}"/>`).join("");
   return `<div class="tunduk${many ? " many" : ""}${animate ? " t-anim" : ""}">
     <svg viewBox="0 0 ${W} ${H}" aria-hidden="true">
-      <circle cx="${CX}" cy="${CY}" r="${R}" fill="#fff" stroke="#14213D" stroke-width="4"/>
+      <circle cx="${CX}" cy="${CY}" r="${R}" style="fill:var(--sheet);stroke:var(--ink)" stroke-width="4"/>
       <circle cx="${CX}" cy="${CY}" r="${R - 16}" fill="none" stroke="#E2A03F" stroke-width="10" stroke-dasharray="2 14"/>
-      <g fill="none" stroke="#C7D1D9" stroke-width="5" stroke-linecap="round">${slats}</g>${links}</svg>
+      <g fill="none" style="stroke:var(--line-2)" stroke-width="5" stroke-linecap="round">${slats}</g>${links}</svg>
     <div class="t-score"><b ${animate && score != null ? `data-count="${Math.round(score * 100)}"` : ""}>${score == null ? "—" : Math.round(score * 100) + "%"}</b><small>${t(label)}</small></div>
     ${html.join("")}</div>`;
 }
@@ -334,10 +344,10 @@ function runTunduk(root = document) {
 // силуэт хребта Ала-Тоо: дальние снежные пики, средние склоны, ближние предгорья
 function mountains(cls = "") {
   return `<svg class="mountains ${cls}" viewBox="0 0 1440 170" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <path fill="#C6DAE8" d="M0 120 L90 78 L150 96 L250 40 L330 84 L410 58 L470 80 L560 22 L650 74 L720 50 L800 88 L880 30 L960 70 L1040 46 L1120 86 L1210 36 L1290 74 L1370 54 L1440 72 V170 H0Z"/>
-    <path fill="#fff" d="M250 40 L222 56 L240 54 L252 62 L266 52 L280 58Z M560 22 L528 42 L548 40 L560 50 L574 38 L592 44Z M880 30 L850 48 L870 46 L882 56 L896 44 L912 50Z M1210 36 L1182 52 L1200 50 L1212 60 L1226 48 L1240 54Z"/>
-    <path fill="#9CC2AE" d="M0 138 Q120 100 230 118 T470 110 T720 122 T980 104 T1230 118 T1440 108 V170 H0Z"/>
-    <path fill="#5E9C7E" d="M0 156 Q180 132 360 148 T720 144 T1080 150 T1440 140 V170 H0Z"/>
+    <path class="m-far" fill="#C6DAE8" d="M0 120 L90 78 L150 96 L250 40 L330 84 L410 58 L470 80 L560 22 L650 74 L720 50 L800 88 L880 30 L960 70 L1040 46 L1120 86 L1210 36 L1290 74 L1370 54 L1440 72 V170 H0Z"/>
+    <path class="m-snow" fill="#fff" d="M250 40 L222 56 L240 54 L252 62 L266 52 L280 58Z M560 22 L528 42 L548 40 L560 50 L574 38 L592 44Z M880 30 L850 48 L870 46 L882 56 L896 44 L912 50Z M1210 36 L1182 52 L1200 50 L1212 60 L1226 48 L1240 54Z"/>
+    <path class="m-mid" fill="#9CC2AE" d="M0 138 Q120 100 230 118 T470 110 T720 122 T980 104 T1230 118 T1440 108 V170 H0Z"/>
+    <path class="m-near" fill="#5E9C7E" d="M0 156 Q180 132 360 148 T720 144 T1080 150 T1440 140 V170 H0Z"/>
   </svg>`;
 }
 
@@ -359,6 +369,10 @@ const NOTIF = {
   party_invite: ["users-group", "{who} зовёт тебя в пати «{party}»"],
   party_request: ["user-plus", "{who} просится в твою пати «{party}»"],
   party_accepted: ["circle-check", "Тебя приняли в пати «{party}»"],
+  party_kicked: ["user-minus", "Лидер убрал тебя из пати «{party}»"],
+  party_stage: ["flag", "Пати «{party}» теперь: {stage}"],
+  home_offer: ["home-share", "{who} предлагает квартиру пати «{party}»"],
+  review_new: ["star", "{who} оставил(а) тебе отзыв как соседу"],
   party_joined: ["users-group", "{who} вступил(а) в пати «{party}»"],
   friend_request: ["heart-handshake", "{who} хочет добавить тебя в друзья"],
   friend_accepted: ["heart-handshake", "{who} теперь твой друг"],
@@ -390,7 +404,7 @@ async function toggleNotif() {
   const { items } = await fetch("/api/notifications").then((r) => r.json());
   panel.innerHTML = `<h3>${t("Уведомления")}</h3>` + (items.length ? items.map((n) => {
     const [ic, text] = NOTIF[n.kind] || ["bell", n.kind];
-    const vars = Object.fromEntries(Object.entries(n.params).map(([k, v]) => [k, esc(v)]));
+    const vars = Object.fromEntries(Object.entries(n.params).map(([k, v]) => [k, esc(k === "stage" ? t(v) : v)]));
     return `<a class="notif ${n.read ? "" : "new"}" href="${esc(n.link)}"><span class="notif-ic"><i class='ti ti-${ic}' aria-hidden='true'></i></span>
       <span class="grow">${t(text, vars)}<small>${ago(n.created_at)}</small></span></a>`;
   }).join("") : `<p class="muted small">${t("Пока тихо. Здесь появятся приглашения, заявки и новые сообщения.")}</p>`);

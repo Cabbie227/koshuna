@@ -93,6 +93,20 @@ def demo_login(request: Request, response: Response):
           (f"dm:{h1}:{h2}", int(host.id), scam, None if verdict["label"] == "ok" else verdict["label"], verdict["score"],
            int(verdict["hidden"])))
 
+    # прошлое соседство: полгода жили с демо-человеком — он уже оставил отзыв, а ты можешь ответить своим
+    past_pool = rest.drop([mid.name, asker.name, host.name])
+    same = past_pool[past_pool.gender == me["gender"]]
+    ex_mate = (same if len(same) else past_pool).iloc[0]
+    start = (datetime.now(timezone.utc) - timedelta(days=260)).date().isoformat()
+    end = (datetime.now(timezone.utc) - timedelta(days=75)).date().isoformat()
+    for x, y in ((uid, int(ex_mate.id)), (int(ex_mate.id), uid)):
+        db.ex("INSERT INTO roommates (user_id, mate_id, party_name, since, until) VALUES (?, ?, ?, ?, ?)",
+              (x, y, "Квартира у Ошского базара", start, end))
+    db.ex("INSERT INTO reviews (author_id, target_id, rating, tags, body) VALUES (?, ?, 5, ?, ?)",
+          (int(ex_mate.id), uid, "чистоплотный|платит вовремя|дружелюбный",
+           "Полгода жили вместе у Ошского базара — ни одного спора из-за денег или уборки. Рекомендую!"))
+    notify(uid, "review_new", {"who": ex_mate["name"]}, f"#/u/{uid}")
+
     # уведомления, чтобы колокольчик сразу показал, как это работает
     notify(uid, "party_request", {"party": "Ала-Тоо Squad", "who": asker["name"]}, "#/party")
     notify(uid, "message", {"who": best["name"], "chat": "Ала-Тоо Squad"}, f"#/chat/party%3A{pid}")

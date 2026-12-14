@@ -40,6 +40,7 @@ PAGES.party = async function (sub) {
         <div><dt>${t("Мест")}</dt><dd>${members.length} / ${p.size_max}</dd></div>
         ${p.budget_pp ? `<div><dt>${t("Бюджет")}</dt><dd>${t("до {x} на человека", { x: som(p.budget_pp) })}</dd></div>` : ""}
         <div><dt>${t("Вуз")}</dt><dd>${esc(p.university || "—")}</dd></div>
+        <div><dt>${t("Кто живёт")}</dt><dd>${t(GENDER_ONLY[p.gender] || "Девушки и парни")}</dd></div>
         <div><dt>${t("Вход")}</dt><dd>${p.is_open ? ic("lock-open") + " " + t("открытая") : ic("lock") + " " + t("закрытая")}</dd></div>
       </dl>
     </section>
@@ -56,6 +57,7 @@ PAGES.party = async function (sub) {
     </aside>
   </div>
   ${mountains("lobby-mtn")}
+  ${stageBlock(p, members, iAmLeader)}
   <div class="actions-row lobby-actions">
     <a class="btn" href="#/party/homes">${ic("home")} ${t("Жильё для пати")}</a>
     <a class="btn btn-ghost" href="#/chat/${encodeURIComponent("party:" + p.id)}">${ic("message-circle")} ${t("Чат пати")}</a>
@@ -76,6 +78,7 @@ PAGES.party = async function (sub) {
   </div>`;
 
   runTunduk(view);
+  wireStage(view, p);
   const loadSuggest = async () => {
     const box = $("#suggest-box");
     box.innerHTML = `<h3><i class='ti ti-sparkles' aria-hidden='true'></i> ${t("Кого позвать")}</h3><div class="spinner"></div>`;
@@ -101,28 +104,53 @@ PAGES.party = async function (sub) {
     if (!confirm(t("Выйти из пати?"))) return;
     await act(() => post("/api/party/leave")); router();
   });
-  $("#edit-party")?.addEventListener("click", () => partyForm(p));
+  $("#edit-party")?.addEventListener("click", () => partyForm(p, members));
 };
 
-function partyForm(p) {
+async function kickMember(uid, name) {
+  if (!confirm(t("Удалить {x} из пати? Человек получит уведомление.", { x: name }))) return false;
+  return !!(await act(() => post("/api/party/kick", { user_id: uid }), t("{x} больше не в пати", { x: name })));
+}
+
+const GENDER_ONLY = { ж: "Только девушки", м: "Только парни" };
+
+// окно создания и настроек пати; members — для лидера: список, из которого можно удалить человека
+function partyForm(p, members = []) {
   const editing = !!p;
-  p = p || { name: "", description: "", size_max: 4, budget_pp: S.me.budget, university: S.me.university, district: S.me.district, is_open: true };
+  // по умолчанию новая пати — только для своего пола: так чаще всего и снимают жильё
+  p = p || { name: "", description: "", size_max: 4, budget_pp: S.me.budget, university: S.me.university, district: S.me.district, is_open: true, gender: S.me.gender };
+  let gender = p.gender || "any";
+  const others = members.filter((m) => m.id !== S.me.id);
   modal(`<h2>${editing ? t("Настройки пати") : t("Новая пати")}</h2>
     <form id="pf">
       <div class="field"><label for="p-name">${t("Название")}</label><input id="p-name" type="text" minlength="2" maxlength="40" required value="${esc(p.name)}" placeholder="${t("например: Ала-Тоо Squad")}"></div>
+      <div class="field"><label>${t("Кто будет жить")}</label>
+        <div class="seg seg-wide" id="p-gender" role="radiogroup">${[[S.me.gender, GENDER_ONLY[S.me.gender]], ["any", "Девушки и парни"]].map(([v, l]) =>
+          `<button type="button" role="radio" data-g="${v}" class="${v === gender ? "on" : ""}" aria-checked="${v === gender}">${t(l)}</button>`).join("")}</div>
+        <div class="hint">${t("В пати «только девушки» парней не позовут и не покажут её им — и наоборот.")}</div></div>
       <div class="field"><label for="p-desc">${t("Описание")}</label><input id="p-desc" type="text" maxlength="300" value="${esc(p.description || "")}" placeholder="${t("кого ищем, какой район")}"></div>
       ${rng("p-size", "Сколько человек будет жить", 2, 10, 1, p.size_max, "people")}
       ${rng("p-budget", "Бюджет на человека", 4000, 50000, 500, p.budget_pp || S.me.budget, "som")}
       <div class="row">${sel("p-uni", "Вуз", unis().map((u) => [u, u]), p.university)}${sel("p-district", "Район", S.meta.districts.map((d) => [d, d]), p.district)}</div>
       <div class="field"><label class="check"><input type="checkbox" id="p-open" ${p.is_open ? "checked" : ""}>${t("Открытая — в неё можно попроситься")}</label></div>
+      ${others.length ? `<div class="field"><label>${t("Участники")}</label><div class="member-list">${others.map((m) => `
+        <div class="req">${avatarSVG(m.avatar, { size: 36 })}<span class="grow">${esc(m.name)}</span>
+          <button type="button" class="btn btn-small btn-danger" data-kick="${m.id}" data-name="${esc(m.name)}"><i class='ti ti-user-minus' aria-hidden='true'></i> ${t("Удалить из пати")}</button></div>`).join("")}</div></div>` : ""}
       <button class="btn" style="width:100%">${editing ? t("Сохранить") : "<i class='ti ti-users-group' aria-hidden='true'></i> " + t("Создать пати")}</button>
     </form>`, (root, close) => {
     SHOW.people = (v) => `${v} ${t("чел.")}`;
     wireForm(root);
+    $$("#p-gender button", root).forEach((b) => b.addEventListener("click", () => {
+      gender = b.dataset.g;
+      $$("#p-gender button", root).forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
+    }));
+    $$("[data-kick]", root).forEach((b) => b.addEventListener("click", async () => {
+      if (await kickMember(+b.dataset.kick, b.dataset.name)) { close(); router(); }
+    }));
     $("#pf", root).addEventListener("submit", async (e) => {
       e.preventDefault();
       const body = { name: $("#p-name").value.trim(), description: $("#p-desc").value.trim(), size_max: +$("#p-size").value,
-        budget_pp: +$("#p-budget").value, university: $("#p-uni").value, district: $("#p-district").value, is_open: $("#p-open").checked };
+        budget_pp: +$("#p-budget").value, university: $("#p-uni").value, district: $("#p-district").value, is_open: $("#p-open").checked, gender };
       const r = await act(() => api(editing ? "/api/parties/mine" : "/api/parties", { method: editing ? "PUT" : "POST", body }));
       if (r) { close(); toast(editing ? t("Сохранено") : t("Пати создана — зови людей!")); router(); }
     });

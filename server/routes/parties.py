@@ -3,7 +3,8 @@ import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException
 
 from models import party as party_ai
-from server import auth, db
+from server import auth, db, roommates
+from server.routes import life
 from server.notify import notify, notify_many
 from server.schemas import LidIn, PartyIn, UserRef, VoteIn
 from server.state import (engine, friend_ids, listing_by_lid, listing_json, party_member_ids, party_of, public_user,
@@ -37,8 +38,17 @@ def _join(pid: int, uid: int):
     if party_of(uid):
         raise HTTPException(409, "Человек уже в другой пати")
     db.ex("INSERT INTO party_members (party_id, user_id) VALUES (?, ?)", (pid, uid))
+    roommates.joined(pid, uid)
     # остальные приглашения и заявки этого человека больше не нужны
     db.ex("UPDATE party_invites SET status = 'cancelled' WHERE user_id = ? AND status = 'pending'", (uid,))
+
+
+def gender_ok(p: dict, u: dict) -> bool:
+    """Пати «только девушки» / «только парни» — чужой пол туда не зовут и не пускают."""
+    return (p.get("gender") or "any") in ("any", u["gender"])
+
+
+GENDER_ERR = {"ж": "Эта пати только для девушек", "м": "Эта пати только для парней"}
 
 
 def party_summary(p: dict, viewer=None) -> dict:
@@ -47,25 +57,32 @@ def party_summary(p: dict, viewer=None) -> dict:
     return {"id": p["id"], "name": p["name"], "description": p["description"], "size_max": p["size_max"],
             "size": len(members), "budget_pp": p["budget_pp"], "university": p["university"],
             "district": p["district"], "is_open": bool(p["is_open"]), "is_demo": bool(p["is_demo"]),
+            "gender": p.get("gender") or "any",
             "leader_id": p["leader_id"], "compat": compat.get("score"),
+            "stage": p.get("stage") or "people", "moved_in": p.get("moved_in"), "days_together": life.party_days(p),
+            "badges": life.party_badges(p, len(members), compat.get("score")),
             "members": [{"id": int(r["id"]), "name": r["name"], "avatar": public_user(r, viewer)["avatar"]}
                         for r in members.to_dict("records")]}
 
 
 # ---------- список и создание ----------
 @router.get("/parties")
-def list_parties(scope: str = "open", user=Depends(auth.current_user)):
+def list_parties(scope: str = "open", stage: str = "people", user=Depends(auth.current_user)):
     """Открытые пати + насколько я впишусь в каждую (совместимость пати, если бы я вступил)."""
     # пати из песочниц демо-входа (лидер с почтой @demo.koshuna.kg) видит только их владелец
-    rows = db.q("SELECT p.* FROM parties p LEFT JOIN users u ON u.id = p.leader_id WHERE p.is_open = 1 "
-                "AND (u.email IS NULL OR u.email NOT LIKE '%@demo.koshuna.kg') ORDER BY p.is_demo, p.created_at DESC")
+    # «ищут соседей» — открытые пати со свободными местами; «ищут квартиру» и «живут вместе» видны всем
+    rows = db.q("SELECT p.* FROM parties p LEFT JOIN users u ON u.id = p.leader_id WHERE COALESCE(p.stage, 'people') = ? "
+                + ("AND p.is_open = 1 " if stage == "people" else "")
+                + "AND (u.email IS NULL OR u.email NOT LIKE '%@demo.koshuna.kg' OR u.id = ?) ORDER BY p.is_demo, p.created_at DESC",
+                (stage, user["id"]))
     if scope == "uni":
         rows = [r for r in rows if r["university"] == user["university"]]
+    rows = [r for r in rows if gender_ok(r, user)]
     me_df = pd.DataFrame([user])
     out = []
     for p in rows[:60]:
         s = party_summary(p, user)
-        if s["size"] >= s["size_max"]:
+        if stage == "people" and s["size"] >= s["size_max"]:
             continue
         members = _members_df(p["id"])
         fit = party_ai.suggest(engine.match_model, members, me_df, k=1)
@@ -79,10 +96,12 @@ def list_parties(scope: str = "open", user=Depends(auth.current_user)):
 def create_party(body: PartyIn, user=Depends(auth.current_user)):
     if party_of(user["id"]):
         raise HTTPException(409, "Вы уже в пати — сначала выйдите из неё")
-    pid = db.ex("INSERT INTO parties (name, description, leader_id, size_max, budget_pp, university, district, is_open) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    if not gender_ok(body.model_dump(), user):
+        raise HTTPException(400, "Пол пати не совпадает с вашим")
+    pid = db.ex("INSERT INTO parties (name, description, leader_id, size_max, budget_pp, university, district, is_open, gender) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (body.name, body.description, user["id"], body.size_max, body.budget_pp or user["budget"],
-                 body.university or user["university"], body.district or user["district"], int(body.is_open)))
+                 body.university or user["university"], body.district or user["district"], int(body.is_open), body.gender))
     _join(pid, user["id"])
     return {"id": pid}
 
@@ -93,9 +112,11 @@ def edit_party(body: PartyIn, user=Depends(auth.current_user)):
     _leader_only(p, user)
     if body.size_max < len(party_member_ids(p["id"])):
         raise HTTPException(409, "Размер меньше, чем людей в пати")
-    db.ex("UPDATE parties SET name=?, description=?, size_max=?, budget_pp=?, university=?, district=?, is_open=? "
+    if body.gender != "any" and not _members_df(p["id"]).gender.eq(body.gender).all():
+        raise HTTPException(409, "В пати уже есть люди другого пола")
+    db.ex("UPDATE parties SET name=?, description=?, size_max=?, budget_pp=?, university=?, district=?, is_open=?, gender=? "
           "WHERE id=?", (body.name, body.description, body.size_max, body.budget_pp, body.university, body.district,
-                         int(body.is_open), p["id"]))
+                         int(body.is_open), body.gender, p["id"]))
     return {"ok": True}
 
 
@@ -152,6 +173,8 @@ def suggest_people(user=Depends(auth.current_user)):
     p = _my_party(user)
     members = _members_df(p["id"])
     cand = users_df("is_banned = 0 AND (email IS NULL OR email NOT LIKE '%@demo.koshuna.kg') AND id NOT IN (SELECT user_id FROM party_members)")
+    if (p.get("gender") or "any") != "any":
+        cand = cand[cand.gender == p["gender"]]
     if p["university"]:  # сначала свой вуз и соседние районы — так ближе к реальности
         cand = cand.assign(_same=(cand.university == p["university"])).sort_values("_same", ascending=False)
     # сначала настоящие люди (их можно позвать), потом демо-профили — чтобы было видно, как работает ИИ
@@ -172,14 +195,17 @@ def invite(body: UserRef, user=Depends(auth.current_user)):
     other = db.q("SELECT * FROM users WHERE id = ?", (body.user_id,), one=True)
     if not other or other["is_banned"]:
         raise HTTPException(404, "Пользователь не найден")
-    if other["is_demo"]:
-        raise HTTPException(400, "Это демо-профиль — пригласить нельзя")
     if party_of(other["id"]):
         raise HTTPException(409, "Человек уже в другой пати")
+    if not gender_ok(p, other):
+        raise HTTPException(400, GENDER_ERR[p["gender"]])
     if len(party_member_ids(p["id"])) >= p["size_max"]:
         raise HTTPException(409, "В пати нет мест")
     req = db.q("SELECT id FROM party_invites WHERE party_id=? AND user_id=? AND kind='request' AND status='pending'",
                (p["id"], other["id"]), one=True)
+    if other["is_demo"]:  # демо-профиль соглашается сразу — так видно, как меняется совместимость пати
+        _join(p["id"], other["id"])
+        return {"status": "joined"}
     if req:  # человек сам просился — приглашение = согласие
         db.ex("UPDATE party_invites SET status='accepted' WHERE id=?", (req["id"],))
         _join(p["id"], other["id"])
@@ -201,6 +227,8 @@ def request_join(pid: int, user=Depends(auth.current_user)):
         raise HTTPException(400, "Это демо-пати — создайте свою или попроситесь в настоящую")
     if party_of(user["id"]):
         raise HTTPException(409, "Вы уже в пати")
+    if not gender_ok(p, user):
+        raise HTTPException(400, GENDER_ERR[p["gender"]])
     db.ex("INSERT INTO party_invites (party_id, user_id, kind, from_id) VALUES (?, ?, 'request', ?) "
           "ON CONFLICT(party_id, user_id, kind) DO UPDATE SET status='pending'", (pid, user["id"], user["id"]))
     if p["leader_id"]:
@@ -237,6 +265,7 @@ def leave_party(user):
     if not p:
         return
     db.ex("DELETE FROM party_members WHERE user_id = ?", (user["id"],))
+    roommates.left(p["id"], user["id"])
     rest = party_member_ids(p["id"])
     if not rest:
         db.ex("DELETE FROM parties WHERE id = ?", (p["id"],))
@@ -256,7 +285,12 @@ def kick(body: UserRef, user=Depends(auth.current_user)):
     _leader_only(p, user)
     if body.user_id == user["id"]:
         raise HTTPException(400, "Чтобы уйти самому, нажмите «Выйти»")
+    if body.user_id not in party_member_ids(p["id"]):
+        raise HTTPException(404, "Этого человека нет в пати")
     db.ex("DELETE FROM party_members WHERE party_id = ? AND user_id = ?", (p["id"], body.user_id))
+    roommates.left(p["id"], body.user_id)
+    db.ex("DELETE FROM party_invites WHERE party_id = ? AND user_id = ?", (p["id"], body.user_id))  # чтобы мог снова попроситься
+    notify(body.user_id, "party_kicked", {"party": p["name"]}, "#/party")
     return {"ok": True}
 
 

@@ -13,6 +13,7 @@ PAGES.sell = async function () {
   view.innerHTML = homesHead("sell") + `
   <p class="muted sell-lead">${t("Сдаёте квартиру, комнату или дом студентам? Добавьте объявление — студенты напишут вам прямо в чат koshuna, а ИИ подскажет честную цену.")}</p>
   <div id="mine"></div>
+  <div id="looking"></div>
   <div class="split sell">
     <form class="card sell-form" id="sf" novalidate>
       <h3>${t("1. Где находится")}</h3>
@@ -128,6 +129,7 @@ PAGES.sell = async function () {
     const r = await act(() => post("/api/listings", collect()), t("Опубликовано — объявление уже на карте"));
     if (r) { await PAGES.sell(); window.scrollTo({ top: 0, behavior: "smooth" }); }
   });
+  lookingBlock($("#looking"));
   return loadMine();
 };
 

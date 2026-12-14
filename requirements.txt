@@ -1,0 +1,6 @@
+fastapi>=0.168
+uvicorn[standard]>=0.56
+pandas>=3.1
+numpy>=2.4
+scikit-learn>=1.9
+email-validator>=2.4

@@ -1,0 +1,124 @@
+{
+  "price": {
+    "mae_model": 3188.4559673098565,
+    "mae_baseline_district_mean": 10006.858328549846,
+    "mae_baseline_district_m2": 5794.810091880218,
+    "mape_model": 0.12431233886603682,
+    "n_train": 1326,
+    "n_test": 332
+  },
+  "fraud": {
+    "rules_only": {
+      "precision": 1.0,
+      "recall": 0.4418604651162791
+    },
+    "model_only": {
+      "precision": 0.8478260869565217,
+      "recall": 0.9069767441860465
+    },
+    "model_plus_rules": {
+      "precision": 0.8478260869565217,
+      "recall": 0.9069767441860465
+    },
+    "roc_auc": 0.9910158626175658,
+    "n_test": 540,
+    "n_fraud_test": 43,
+    "weights": {
+      "price_ratio": -2.93,
+      "n_suspicious_words": 1.77,
+      "has_prepay": -0.15,
+      "only_whatsapp": 0.41,
+      "log_account_age": -1.1,
+      "dup_photos": 2.13
+    }
+  },
+  "broker": {
+    "rules_only": {
+      "precision": 1.0,
+      "recall": 0.828125
+    },
+    "model_only": {
+      "precision": 0.9836065573770492,
+      "recall": 0.9375
+    },
+    "model_plus_rules": {
+      "precision": 0.9836065573770492,
+      "recall": 0.9375
+    },
+    "roc_auc": 0.9857865021008404,
+    "n_test": 540,
+    "n_broker_test": 64,
+    "weights": {
+      "price_ratio": 1.73,
+      "n_broker_words": 2.78,
+      "contact_dup": 1.65,
+      "has_commission": 0.72
+    }
+  },
+  "matching": {
+    "roc_auc_model": 0.9508973141451774,
+    "roc_auc_baseline_equal_weights": 0.902204527560653,
+    "accuracy_model": 0.8786666666666667,
+    "accuracy_baseline": 0.8266666666666667,
+    "n_pairs_test": 750,
+    "weights": {
+      "sleep": 6.03,
+      "cleanliness": 3.05,
+      "smoking": 6.13,
+      "guests": 1.75,
+      "noise": 1.61,
+      "language": 2.65,
+      "interests": 3.02,
+      "budget": 3.66,
+      "same_uni": 0.08
+    }
+  },
+  "chat": {
+    "model_plus_rules": {
+      "precision_any": 0.9788359788359788,
+      "recall_any": 0.9024390243902439,
+      "per_class": {
+        "scam": {
+          "precision": 0.7912087912087912,
+          "recall": 0.9230769230769231
+        },
+        "ads": {
+          "precision": 0.8723404255319149,
+          "recall": 0.6721311475409836
+        },
+        "offplatform": {
+          "precision": 1.0,
+          "recall": 0.7727272727272727
+        }
+      }
+    },
+    "rules_only": {
+      "precision_any": 1.0,
+      "recall_any": 0.37073170731707317,
+      "per_class": {
+        "scam": {
+          "precision": 1.0,
+          "recall": 0.7564102564102564
+        },
+        "ads": {
+          "precision": 0.0,
+          "recall": 0.0
+        },
+        "offplatform": {
+          "precision": 1.0,
+          "recall": 0.25757575757575757
+        }
+      }
+    },
+    "n_test": 567,
+    "n_test_templates": 20,
+    "split": "по шаблонам: тестовые формулировки модель не видела"
+  },
+  "party": {
+    "n_parties": 150,
+    "fits_all_ours": 0.9666666666666667,
+    "fits_all_baseline": 1.0,
+    "max_commute_ours": 17.0,
+    "max_commute_baseline": 23.352780924755976
+  }
+}

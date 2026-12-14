@@ -1,0 +1,12 @@
+# Render Blueprint: один бесплатный веб-сервис из Dockerfile.
+# Render сам пересобирает сайт после каждого git push в main.
+services:
+  - type: web
+    name: koshuna
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /healthz
+    envVars:
+      - key: KOSHUNA_MODERATORS   # почты модераторов через запятую — вводится в панели Render
+        sync: false

@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.streamlit/secrets.toml
+.ipynb_checkpoints/
+data/koshuna.db
+data/geocode_cache.json
+
+# внутренние инструкции для ИИ-ассистента — не публикуем
+CLAUDE.md
+data/koshuna.db-*

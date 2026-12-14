@@ -1,0 +1,284 @@
+// Главная для гостей, вход, пошаговая регистрация с конструктором аватара, профиль и его редактирование.
+"use strict";
+
+PAGES.landing = function () {
+  const st = S.meta.stats;
+  view.innerHTML = `
+  <section class="hero">
+    <div>
+      <span class="badge b-src">HACK BISHKEK 2026 · ${t("для студентов Бишкека")}</span>
+      <h1>${t("Собери пати —<br>найди дом вместе")}</h1>
+      <p class="lead">${t("Как лобби в игре: зови друзей и совместимых людей, ИИ покажет, насколько вы уживётесь, и подберёт квартиру, которая подходит всем — по бюджету и дороге до вуза.")}</p>
+      <div class="cta">
+        <a class="btn" href="#/register">🎮 ${t("Создать аккаунт")}</a>
+        <a class="btn btn-ghost" href="#/homes">🏠 ${t("Смотреть жильё")}</a>
+        <a class="btn btn-ghost" href="#/check">🔍 ${t("Проверить объявление")}</a>
+      </div>
+      <div class="stats">
+        <div><b>${S.meta.universities.length}</b><span class="muted">${t("вузов на карте")}</span></div>
+        <div><b>${fmt(Object.values(st.listings).reduce((a, b) => a + b, 0))}</b><span class="muted">${t("объявлений проверено ИИ")}</span></div>
+        <div><b>5</b><span class="muted">${t("ИИ-моделей")}</span></div>
+      </div>
+    </div>
+    <div class="lobby-demo">${[0, 1, 2].map((i) => `<div class="podium p${i}">${avatarSVG(randomAvatar(), { size: 110, framed: false })}<div class="stand"></div></div>`).join("")}
+      <div class="bubble" style="top:8%;left:4%">🤝 ${t("совместимость пати")} 87%</div>
+      <div class="bubble" style="bottom:12%;right:2%">🏠 ${t("всем по карману")} ✓</div>
+    </div>
+  </section>
+  <section class="grid-3 section">
+    ${[["🎮", "Пати как в игре", "От 2 до 10 человек, открытые и закрытые. Приглашай, принимай заявки, смотри слабое звено."],
+       ["🧠", "ИИ на каждом шаге", "Совместимость, честная цена, мошенники, посредники и фильтр чата — с метриками."],
+       ["💬", "Сообщество", "Общий чат, чат вуза и пати, личка, друзья и ивенты рядом с тобой."]]
+      .map(([ic, h, p]) => `<div class="card feature"><div class="icon">${ic}</div><h3>${t(h)}</h3><p class="muted">${t(p)}</p></div>`).join("")}
+  </section>`;
+};
+
+PAGES.login = function (next) {
+  view.innerHTML = `
+  <div class="auth card">
+    <h2>${t("Вход")}</h2>
+    ${next ? `<p class="muted">${t("Войдите, чтобы открыть этот раздел.")}</p>` : ""}
+    <form id="login">
+      <div class="field"><label for="l-email">${t("Почта")}</label><input id="l-email" type="email" required autocomplete="email"></div>
+      <div class="field"><label for="l-pass">${t("Пароль")}</label><input id="l-pass" type="password" required autocomplete="current-password"></div>
+      <button class="btn" style="width:100%">${t("Войти")}</button>
+    </form>
+    <p class="muted small" style="text-align:center;margin-top:14px">${t("Нет аккаунта?")} <a href="#/register">${t("Регистрация")}</a></p>
+  </div>`;
+  $("#login").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await act(async () => {
+      await post("/api/auth/login", { email: $("#l-email").value, password: $("#l-pass").value });
+      await loadMe();
+      go(next && next !== "login" ? `#/${next}` : "#/party");
+    });
+  });
+};
+
+// ---------- поля анкеты (общие для регистрации и редактирования профиля) ----------
+const unis = () => S.meta.universities.map((u) => u.university);
+function sel(id, label, options, value, hint = "") {
+  return `<div class="field"><label for="${id}">${t(label)}</label><select id="${id}">${options.map(([v, l]) =>
+    `<option value="${esc(v)}" ${String(v) === String(value) ? "selected" : ""}>${esc(t(l))}</option>`).join("")}</select>${hint ? `<div class="hint">${t(hint)}</div>` : ""}</div>`;
+}
+function rng(id, label, min, max, step, value, show) {
+  return `<div class="field"><label for="${id}">${t(label)} <span class="range-value" data-for="${id}"></span></label>
+    <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-show="${show}"></div>`;
+}
+function chips(id, label, options, selected) {
+  return `<div class="field"><label>${t(label)}</label><div class="chips" id="${id}">${options.map((o) =>
+    `<button type="button" class="chip ${selected.includes(o) ? "on" : ""}" data-v="${esc(o)}">${esc(tv(o))}</button>`).join("")}</div></div>`;
+}
+const SHOW = {
+  som: (v) => som(v), hour: (v) => hour(+v), five: (v) => `${v}/5`,
+  share: (v) => ({ 1: t("один в комнате"), 2: t("вдвоём"), 3: t("втроём") })[v],
+};
+function wireForm(root) {
+  $$("input[type=range]", root).forEach((r) => {
+    const out = $(`.range-value[data-for="${r.id}"]`, root);
+    const upd = () => (out.textContent = SHOW[r.dataset.show](r.value));
+    r.addEventListener("input", upd); upd();
+  });
+  $$(".chips .chip", root).forEach((c) => c.addEventListener("click", () => c.classList.toggle("on")));
+}
+const chipVals = (id) => $$(`#${id} .chip.on`).map((c) => c.dataset.v);
+
+const STEPS = [
+  { title: "Учёба и жизнь", html: (p) => `
+    ${sel("f-uni", "Университет", unis().map((u) => [u, u]), p.university)}
+    ${sel("f-district", "Район, где живёшь или хочешь жить", S.meta.districts.map((d) => [d, d]), p.district)}
+    <div class="row">${sel("f-occ", "Чем занимаешься", Object.entries(LBL.occupation), p.occupation)}
+      ${sel("f-pay", "Как платишь за жильё", Object.entries(LBL.payment), p.payment)}</div>
+    <div class="field"><label class="check"><input type="checkbox" id="f-deposit" ${p.deposit_ok ? "checked" : ""}>${t("Готов(а) внести залог")}</label></div>
+    ${rng("f-budget", "Мой бюджет в месяц (моя доля)", 4000, 50000, 500, p.budget, "som")}
+    <div class="row">${sel("f-transport", "Как добираюсь до вуза", Object.entries(LBL.transport), p.transport, p.transport === "ecar" ? "" : "Электрокар — бонус: дешёвое обслуживание, можно вместе ездить за продуктами")}
+      ${rng("f-share", "Со сколькими готов делить комнату", 1, 3, 1, p.room_share_max, "share")}</div>
+    <div class="field"><label for="f-hobbies">${t("Хобби, работа, чем живёшь")}</label><input id="f-hobbies" type="text" maxlength="200" value="${esc(p.hobbies)}" placeholder="${t("например: бариста по выходным, футбол, гитара")}"></div>` },
+  { title: "Анкета совместимости", html: (p) => `
+    <p class="muted small">${t("Эти ответы ИИ сравнивает с другими людьми. Чем честнее — тем точнее подбор.")}</p>
+    ${rng("f-bed", "Во сколько ложусь спать", 21, 28, 1, p.bedtime, "hour")}
+    <div class="row">${rng("f-clean", "Насколько важна чистота", 1, 5, 1, p.cleanliness, "five")}
+      ${rng("f-guests", "Как часто зову гостей", 1, 5, 1, p.guests, "five")}</div>
+    ${rng("f-noise", "Насколько шумный образ жизни", 1, 5, 1, p.noise, "five")}
+    <div class="row"><div class="field"><label class="check"><input type="checkbox" id="f-smoke" ${p.smoking ? "checked" : ""}>${t("Я курю")}</label></div>
+      <div class="field"><label class="check"><input type="checkbox" id="f-oksmoke" ${p.ok_with_smoking ? "checked" : ""}>${t("Нормально, если сосед курит")}</label></div></div>
+    ${chips("f-langs", "Языки", S.meta.languages, p.languages)}
+    ${chips("f-ints", "Интересы", S.meta.interests, p.interests)}` },
+  { title: "Аватар и о себе", html: (p) => `
+    <div class="avatar-builder">
+      <div class="av-preview" id="av-preview"></div>
+      <div class="av-controls" id="av-controls"></div>
+    </div>
+    <div class="row">${sel("f-zodiac", "Знак зодиака (просто для фана, в совместимость не входит)", [["", "—"], ...Object.keys(ZODIAC).map((z) => [z, `${ZODIAC[z]} ${z}`])], p.zodiac)}
+      <div class="field"><label for="f-tg">Telegram</label><input id="f-tg" type="text" maxlength="33" value="${esc(p.telegram)}" placeholder="@username"><div class="hint">${t("Видят только друзья и соседи по пати")}</div></div></div>
+    <div class="field"><label for="f-about">${t("О себе")}</label><textarea id="f-about" rows="2" maxlength="500">${esc(p.about)}</textarea></div>
+    <h3 class="small">${t("Фильтры соседей (по желанию)")}</h3>
+    <div class="row">${sel("f-pgender", "Пол соседей", [["any", "любой"], ["same", "только мой пол"]], p.pref_gender)}
+      <div class="row"><div class="field"><label for="f-amin">${t("Возраст от")}</label><input id="f-amin" type="number" min="16" max="60" value="${p.pref_age_min ?? ""}"></div>
+        <div class="field"><label for="f-amax">${t("до")}</label><input id="f-amax" type="number" min="16" max="60" value="${p.pref_age_max ?? ""}"></div></div></div>
+    ${sel("f-privacy", "Кто видит мою пати и дом", Object.entries(LBL.privacy), p.privacy_home)}` },
+];
+
+const AV_PARTS = [["skin", "Кожа"], ["hair", "Причёска"], ["hairColor", "Волосы"], ["eyes", "Глаза"], ["mouth", "Рот"], ["acc", "Аксессуар"], ["bg", "Цвет"]];
+function avatarBuilder(state) {
+  const draw = () => { $("#av-preview").innerHTML = avatarSVG(state, { size: 150 }); };
+  $("#av-controls").innerHTML = AV_PARTS.map(([k, l]) => `
+    <div class="av-row"><span>${t(l)}</span><button type="button" class="btn btn-small btn-ghost" data-k="${k}" data-d="-1">‹</button>
+      <b data-v="${k}">${(state[k] ?? 0) + 1}/${AV.counts[k]}</b><button type="button" class="btn btn-small btn-ghost" data-k="${k}" data-d="1">›</button></div>`).join("")
+    + `<button type="button" class="btn btn-small btn-amber" id="av-rand">🎲 ${t("Случайный")}</button>`;
+  $$("#av-controls [data-k]").forEach((b) => b.addEventListener("click", () => {
+    const k = b.dataset.k, n = AV.counts[k];
+    state[k] = ((state[k] ?? 0) + +b.dataset.d + n) % n;
+    $(`[data-v="${k}"]`).textContent = `${state[k] + 1}/${n}`;
+    draw();
+  }));
+  $("#av-rand").addEventListener("click", () => { Object.assign(state, randomAvatar()); avatarBuilder(state); });
+  draw();
+}
+
+function collectProfile(p) {
+  const v = (id) => $(id)?.value;
+  const num = (id) => (v(id) === "" || v(id) == null ? null : +v(id));
+  const out = { ...p };
+  if ($("#f-uni")) Object.assign(out, {
+    university: v("#f-uni"), district: v("#f-district"), occupation: v("#f-occ"), payment: v("#f-pay"),
+    deposit_ok: $("#f-deposit").checked, budget: +v("#f-budget"), transport: v("#f-transport"),
+    room_share_max: +v("#f-share"), hobbies: v("#f-hobbies"),
+  });
+  if ($("#f-bed")) Object.assign(out, {
+    bedtime: +v("#f-bed"), cleanliness: +v("#f-clean"), guests: +v("#f-guests"), noise: +v("#f-noise"),
+    smoking: $("#f-smoke").checked, ok_with_smoking: $("#f-oksmoke").checked,
+    languages: chipVals("f-langs"), interests: chipVals("f-ints"),
+  });
+  if ($("#f-zodiac")) Object.assign(out, {
+    zodiac: v("#f-zodiac"), telegram: v("#f-tg").trim(), about: v("#f-about"), pref_gender: v("#f-pgender"),
+    pref_age_min: num("#f-amin"), pref_age_max: num("#f-amax"), privacy_home: v("#f-privacy"),
+  });
+  return out;
+}
+
+const DEFAULT_PROFILE = () => ({
+  name: "", gender: "м", age: 19, origin: "", university: unis()[0], district: S.meta.districts[0], occupation: "study",
+  payment: "parents", deposit_ok: false, budget: 15000, transport: "transit", room_share_max: 2, hobbies: "", bedtime: 24,
+  cleanliness: 3, guests: 3, noise: 3, smoking: false, ok_with_smoking: false, languages: ["русский"], interests: [],
+  zodiac: "", telegram: "", about: "", pref_gender: "any", pref_age_min: null, pref_age_max: null, privacy_home: "friends",
+  avatar: randomAvatar(),
+});
+
+PAGES.register = function () {
+  if (S.me) return go("#/party");
+  const p = DEFAULT_PROFILE();
+  let step = 0;
+  const titles = ["Аккаунт", ...STEPS.map((s) => s.title)];
+  const draw = () => {
+    view.innerHTML = `
+    <div class="auth card wide">
+      <div class="steps">${titles.map((x, i) => `<span class="${i === step ? "on" : i < step ? "done" : ""}">${i + 1}. ${t(x)}</span>`).join("")}</div>
+      <form id="reg">${step === 0 ? `
+        <div class="row"><div class="field"><label for="r-email">${t("Почта")}</label><input id="r-email" type="email" required value="${esc(p.email || "")}"></div>
+          <div class="field"><label for="r-pass">${t("Пароль")}</label><input id="r-pass" type="password" minlength="8" required value="${esc(p.password || "")}"><div class="hint">${t("минимум 8 символов")}</div></div></div>
+        <div class="row"><div class="field"><label for="r-name">${t("Имя")}</label><input id="r-name" type="text" minlength="2" maxlength="40" required value="${esc(p.name)}"></div>
+          <div class="field"><label for="r-origin">${t("Откуда ты")}</label><input id="r-origin" type="text" maxlength="60" value="${esc(p.origin)}" placeholder="${t("Ош, Нарын, Индия…")}"></div></div>
+        <div class="row">${sel("r-gender", "Пол", [["м", "мужской"], ["ж", "женский"]], p.gender)}
+          <div class="field"><label for="r-age">${t("Возраст")}</label><input id="r-age" type="number" min="16" max="60" required value="${p.age}"></div></div>
+        <p class="notice green small">🔒 ${t("Пароль хранится только как хэш (scrypt). Пол и возраст — только для фильтров, которые ты сам включишь.")}</p>`
+        : STEPS[step - 1].html(p)}
+        <div class="wizard-nav">
+          ${step ? `<button type="button" class="btn btn-ghost" id="back">← ${t("Назад")}</button>` : `<a href="#/login" class="muted small">${t("Уже есть аккаунт? Войти")}</a>`}
+          <button class="btn">${step === titles.length - 1 ? `🎮 ${t("Готово — в лобби")}` : `${t("Дальше")} →`}</button>
+        </div>
+      </form>
+    </div>`;
+    wireForm(view);
+    if (step === 3) avatarBuilder(p.avatar);
+    $("#back")?.addEventListener("click", () => { Object.assign(p, collectProfile(p)); step--; draw(); });
+    $("#reg").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (step === 0) Object.assign(p, { email: $("#r-email").value.trim(), password: $("#r-pass").value, name: $("#r-name").value.trim(),
+        origin: $("#r-origin").value.trim(), gender: $("#r-gender").value, age: +$("#r-age").value });
+      else Object.assign(p, collectProfile(p));
+      if (step === 2 && !p.languages.length) return toast(t("Выберите хотя бы один язык"), true);
+      if (step < titles.length - 1) { step++; draw(); return; }
+      await act(async () => {
+        await post("/api/auth/register", p);
+        await loadMe();
+        toast(t("Добро пожаловать в koshuna!"));
+        go("#/party");
+      });
+    });
+  };
+  draw();
+};
+
+// ---------- мой профиль ----------
+function profileFacts(u) {
+  const items = [
+    `🎓 ${esc(u.university)}`, u.district ? `📍 ${esc(u.district)}` : "",
+    `💼 ${t(LBL.occupation[u.occupation] || "")}`, `💳 ${t(LBL.payment[u.payment] || "")}${u.deposit_ok ? ` · ${t("готов к залогу")}` : ""}`,
+    `💰 ${som(u.budget)}`, `${LBL.transportIcon[u.transport] || ""} ${t(LBL.transport[u.transport] || "")}`,
+    `🌙 ${t("сон в {x}", { x: hour(u.bedtime) })}`, `🧽 ${t("чистота {x}/5", { x: u.cleanliness })}`,
+    u.smoking ? `🚬 ${t("курит")}` : `🚭 ${t("не курит")}`,
+    `🛏 ${t("в комнате до {x}", { x: u.room_share_max })}`,
+  ].filter(Boolean);
+  return `<div class="facts-grid">${items.map((x) => `<span>${x}</span>`).join("")}</div>
+    ${u.hobbies ? `<p><b>${t("Хобби и работа")}:</b> ${esc(u.hobbies)}</p>` : ""}
+    ${u.about ? `<p class="muted">${esc(u.about)}</p>` : ""}
+    <div>${u.languages.map((l) => `<span class="tag pro">${esc(tv(l))}</span>`).join("")}${u.interests.map((l) => `<span class="tag b-src">${esc(tv(l))}</span>`).join("")}</div>`;
+}
+function nameLine(u) {
+  return `${esc(u.name)}${u.verified ? ` <span class="verified" title="${t("Проверен модератором")}">✔</span>` : ""}${u.zodiac ? ` <span title="${u.zodiac}">${ZODIAC[u.zodiac]}</span>` : ""}${u.is_demo ? ` <span class="badge b-src">${t("демо")}</span>` : ""}`;
+}
+
+PAGES.profile = function (mode) {
+  const me = S.me;
+  if (mode !== "edit") {
+    view.innerHTML = `
+    <div class="split">
+      <div class="card profile-card">
+        <div class="profile-head">${avatarSVG(me.avatar, { size: 120 })}
+          <div><h2>${nameLine(me)}</h2><div class="muted">${me.gender === "ж" ? t("женский") : t("мужской")}, ${me.age} · ${esc(me.origin || "")}</div>
+            <div class="muted small">${esc(me.email)}${me.telegram ? ` · @${esc(me.telegram)}` : ""}</div></div></div>
+        ${profileFacts(me)}
+        ${me.verified ? "" : `<p class="notice small">✔ ${t("Галочку «проверен» ставит модератор после проверки студенческого. Документы на сайт не загружаются.")}</p>`}
+        <div class="actions-row">
+          <a class="btn" href="#/profile/edit">✏️ ${t("Редактировать")}</a>
+          ${me.is_moderator ? `<a class="btn btn-amber" href="#/mod">🛡 ${t("Модерация")}</a>` : ""}
+          <button class="btn btn-ghost" id="logout">${t("Выйти")}</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>${t("Приватность")}</h3>
+        <p class="muted small">${t("Мою пати и дом видят")}: <b>${t(LBL.privacy[me.privacy_home])}</b>. ${t("Почту не видит никто. Telegram — только друзья и соседи по пати.")}</p>
+        <h3>${t("Быстрые ссылки")}</h3>
+        <div class="actions-row"><a class="btn btn-ghost" href="#/people/friends">🤝 ${t("Друзья")}</a><a class="btn btn-ghost" href="#/check">🔍 ${t("Проверить объявление")}</a><a class="btn btn-ghost" href="#/ai">🧠 ${t("Как работает ИИ")}</a></div>
+        <hr><button class="btn btn-danger btn-small" id="delete">${t("Удалить аккаунт")}</button>
+      </div>
+    </div>`;
+    $("#logout").addEventListener("click", async () => { await post("/api/auth/logout"); S.me = null; go("#/"); });
+    $("#delete").addEventListener("click", async () => {
+      if (!confirm(t("Удалить аккаунт навсегда? Анкета, сообщения и место в пати будут удалены."))) return;
+      await act(async () => { await api("/api/me", { method: "DELETE" }); S.me = null; go("#/"); });
+    });
+    return;
+  }
+  const p = { ...me, avatar: { ...me.avatar } };
+  view.innerHTML = `
+  <form class="card wide-form" id="edit">
+    <h2>${t("Редактировать профиль")}</h2>
+    <div class="row"><div class="field"><label for="e-name">${t("Имя")}</label><input id="e-name" type="text" minlength="2" maxlength="40" value="${esc(p.name)}" required></div>
+      <div class="field"><label for="e-origin">${t("Откуда ты")}</label><input id="e-origin" type="text" maxlength="60" value="${esc(p.origin || "")}"></div></div>
+    <div class="row">${sel("e-gender", "Пол", [["м", "мужской"], ["ж", "женский"]], p.gender)}
+      <div class="field"><label for="e-age">${t("Возраст")}</label><input id="e-age" type="number" min="16" max="60" value="${p.age}"></div></div>
+    ${STEPS.map((s) => `<h3 class="section-title">${t(s.title)}</h3>${s.html(p)}`).join("")}
+    <div class="wizard-nav"><a href="#/profile" class="btn btn-ghost">${t("Отмена")}</a><button class="btn">${t("Сохранить")}</button></div>
+  </form>`;
+  wireForm(view);
+  avatarBuilder(p.avatar);
+  $("#edit").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = collectProfile(p);
+    Object.assign(body, { name: $("#e-name").value.trim(), origin: $("#e-origin").value.trim(), gender: $("#e-gender").value, age: +$("#e-age").value });
+    for (const k of ["email", "id", "verified", "is_demo", "is_moderator", "party", "is_friend"]) delete body[k];
+    await act(async () => { await api("/api/me", { method: "PUT", body }); await loadMe(); go("#/profile"); }, t("Сохранено"));
+  });
+};

@@ -1,0 +1,9 @@
+.venv
+__pycache__
+*.pyc
+.git
+data/koshuna.db
+.pytest_cache
+data/geocode_cache.json
+artifacts/*.pkl
+.DS_Store

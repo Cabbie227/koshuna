@@ -14,8 +14,11 @@
      и сохранит data/listings_real.csv. Уже найденные адреса берутся из кэша.
   3. Перезапустите сервер — модели переобучатся с реальными данными.
 
-Сами объявления с сайтов не скачиваем роботом: так бережнее к чужим сайтам и персональным данным
-(телефоны и фото владельцев не копируем). Собираем руками (50–100 штук хватит, чтобы проверить модель цены на реальности).
+Если у объявления уже есть координаты (колонки lat, lon — например, lalafo показывает метку на карте),
+адрес не ищем. Мы берём только факты: ссылку, цену, комнаты, площадь, этаж, ремонт, мебель, район
+и «собственник или агентство». Телефоны, фото, имена хозяев и тексты объявлений не копируем.
+Текущая выборка (data/listings_real_raw.csv) — около сотни свежих объявлений lalafo.kg о долгосрочной
+аренде в Бишкеке, собранных вручную через браузер с паузами между страницами.
 """
 import json
 import sys
@@ -49,16 +52,22 @@ def geocode(address: str, cache: dict):
 
 def main():
     if not RAW.exists():
-        cols = ["url", "kind", "address", "rooms", "area", "floor", "total_floors", "renovation", "furnished", "price",
+        cols = ["url", "kind", "address", "lat", "lon", "rooms", "area", "floor", "total_floors", "renovation", "furnished", "price",
                 "description", "contact", "account_age_days", "is_fraud", "is_broker"]
         pd.DataFrame(columns=cols).to_csv(RAW, index=False)
         print(f"Создан пустой шаблон {RAW.relative_to(ROOT)} — заполните и запустите снова.")
         return
     df = pd.read_csv(RAW)
     cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    for c in ("lat", "lon"):
+        if c not in df:
+            df[c] = None
     coords = []
-    for addr in df.address.fillna(""):
-        coords.append(geocode(addr, cache) if addr.strip() else None)
+    for addr, lat, lon in zip(df.address.fillna(""), df.lat, df.lon):
+        if pd.notna(lat) and pd.notna(lon):
+            coords.append([float(lat), float(lon)])
+        else:
+            coords.append(geocode(addr, cache) if addr.strip() else None)
     CACHE.write_text(json.dumps(cache, ensure_ascii=False, indent=1))
     df["lat"] = [c[0] if c else None for c in coords]
     df["lon"] = [c[1] if c else None for c in coords]

@@ -20,7 +20,7 @@ PAGES.ai = async function () {
   <div class="grid-3">
     <div class="card"><h3><i class='ti ti-heart-handshake' aria-hidden='true'></i> ${t("Совместимость соседей")}</h3>
       <div class="metric">ROC-AUC ${mm.roc_auc_model.toFixed(2)}</div><div class="muted small">${t("простое правило «все пункты анкеты равны»")}: ${mm.roc_auc_baseline_equal_weights.toFixed(2)}</div>
-      <p class="small muted">${t("Логистическая регрессия над 9 сходствами по анкете. Зодиак не используется.")}</p>
+      <p class="small muted">${t("Логистическая регрессия над 9 сходствами по анкете.")}</p>
       <div class="bars">${bars(mm.weights, PROS)}</div></div>
     <div class="card"><h3><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Совместимость пати и жильё для пати")}</h3>
       <div class="metric">${Math.round(ym.max_commute_ours)} ${t("мин")} <small>${t("против")} ${Math.round(ym.max_commute_baseline)}</small></div>

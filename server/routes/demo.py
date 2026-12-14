@@ -12,15 +12,16 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 from fastapi import APIRouter, Request, Response
 
+from models import chat_filter
 from server import auth, db
 from server.notify import notify
 from server.routes.accounts import compat_with
-from server.state import users_df
+from server.state import drop_user_listings, engine, users_df
 
 router = APIRouter(prefix="/api")
 
 DEMO_DOMAIN = "@demo.koshuna.kg"
-NAMES = ["Нурлан", "Айпери", "Бакыт", "Алина", "Эрлан", "Жибек", "Данияр", "Мээрим", "Азамат", "Сезим"]
+NAMES = {"м": ["Нурлан", "Бакыт", "Эрлан", "Данияр", "Азамат"], "ж": ["Айпери", "Алина", "Жибек", "Мээрим", "Сезим"]}
 
 
 def _cleanup():
@@ -28,6 +29,7 @@ def _cleanup():
     old = (datetime.now(timezone.utc) - timedelta(hours=12)).strftime("%Y-%m-%d %H:%M:%S")
     for u in db.q("SELECT id FROM users WHERE email LIKE ? AND created_at < ?", (f"%{DEMO_DOMAIN}", old)):
         db.ex("DELETE FROM parties WHERE leader_id = ?", (u["id"],))
+        drop_user_listings(u["id"])
         db.ex("DELETE FROM users WHERE id = ?", (u["id"],))
     db.ex("DELETE FROM parties WHERE is_demo = 0 AND id NOT IN "
           "(SELECT m.party_id FROM party_members m JOIN users u ON u.id = m.user_id WHERE u.is_demo = 0)")
@@ -43,7 +45,7 @@ def demo_login(request: Request, response: Response):
     base = pool.sample(1, random_state=random.randrange(10 ** 6)).iloc[0].to_dict()
     rnd = random.Random()
     row = {c: base.get(c) for c in db.USER_FIELDS}
-    row.update(name=rnd.choice(NAMES), about="Демо-аккаунт для знакомства с koshuna", telegram="", privacy_home="all",
+    row.update(name=rnd.choice(NAMES[row["gender"] if row["gender"] in NAMES else "м"]), about="Демо-аккаунт для знакомства с koshuna", telegram="", privacy_home="all",
                pref_gender="any", pref_age_min=None, pref_age_max=None, zodiac="",
                avatar=json.dumps({"skin": rnd.randrange(5), "hair": rnd.randrange(7), "hairColor": rnd.choice([0, 1, 2, 3, 5]),
                                   "eyes": rnd.randrange(4), "mouth": rnd.choice([0, 1]), "acc": rnd.randrange(5),
@@ -81,6 +83,15 @@ def demo_login(request: Request, response: Response):
     a, b = sorted((uid, int(best.id)))
     db.ex("INSERT INTO messages (channel, user_id, body) VALUES (?, ?, ?)",
           (f"dm:{a}:{b}", int(best.id), "Кстати, глянь вкладку «Жильё для пати» — там ИИ подобрал варианты на троих"))
+
+    # «хозяин» пишет в личку типичную схему — её скрывает настоящий ИИ-фильтр чата (так в демо виден фильтр)
+    host = rest.drop([mid.name, asker.name]).iloc[0]
+    scam = "Квартира 2к у Ала-Тоо за 9000, срочно! Нужна предоплата 5000 на карту, без просмотра, пишите в ватсап"
+    verdict = chat_filter.classify(engine.chat_model, scam)
+    h1, h2 = sorted((uid, int(host.id)))
+    db.ex("INSERT INTO messages (channel, user_id, body, flag, flag_score, hidden) VALUES (?, ?, ?, ?, ?, ?)",
+          (f"dm:{h1}:{h2}", int(host.id), scam, None if verdict["label"] == "ok" else verdict["label"], verdict["score"],
+           int(verdict["hidden"])))
 
     # уведомления, чтобы колокольчик сразу показал, как это работает
     notify(uid, "party_request", {"party": "Ала-Тоо Squad", "who": asker["name"]}, "#/party")

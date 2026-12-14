@@ -1,24 +1,29 @@
-// Чаты: общий, вуз, пати, личка. Новые сообщения забираем раз в 2.5 секунды (polling).
+// Чаты: чат пати и личка. Новые сообщения забираем раз в 2.5 секунды (polling).
 // Сообщения, которые ИИ-фильтр счёл мошенничеством/рекламой/уводом в другой мессенджер, скрыты под предупреждением.
 "use strict";
 
 PAGES.chat = async function (channel) {
   const { items: chans } = await api("/api/chats");
+  if (!chans.length && !channel) {
+    view.innerHTML = `<h1>${t("Чаты")}</h1>` + emptyState(t("Здесь будут чат твоей пати и личные сообщения. Найди соседей в разделе «Люди» и напиши первым."),
+      `<a class="btn" href="#/people">${t("Найти людей")}</a>`);
+    return;
+  }
   channel = channel || chans[0].channel;
-  const titleOf = (c) => c.kind === "global" ? t("Общий чат") : c.kind === "uni" ? `<i class='ti ti-school' aria-hidden='true'></i> ${esc(c.title)}` : c.kind === "party" ? `<i class='ti ti-users-group' aria-hidden='true'></i> ${esc(c.title)}` : esc(c.title);
+  const titleOf = (c) => c.kind === "party" ? `<i class='ti ti-users-group' aria-hidden='true'></i> ${esc(c.title)}` : esc(c.title);
   const current = chans.find((c) => c.channel === channel) || { channel, kind: "dm", title: t("Личные сообщения") };
   view.innerHTML = `
   <div class="chat-layout">
     <aside class="card chat-list">${chans.map((c) => `
       <a class="chat-item ${c.channel === channel ? "on" : ""}" href="#/chat/${encodeURIComponent(c.channel)}">
-        <span class="chat-ic">${c.kind === "dm" ? avatarSVG(c.user.avatar, { size: 36 }) : { global: "<i class='ti ti-world' aria-hidden='true'></i>", uni: "<i class='ti ti-school' aria-hidden='true'></i>", party: "<i class='ti ti-users-group' aria-hidden='true'></i>" }[c.kind]}</span>
-        <span class="grow"><b>${esc(c.kind === "global" ? t("Общий чат") : c.title)}</b>
-          <span class="muted small one-line">${c.last ? `${esc(c.last.name)}: ${(c.last.body ? esc(c.last.body) : t("вложение"))}` : t("нет сообщений")}</span></span></a>`).join("")}
+        <span class="chat-ic">${c.kind === "dm" ? avatarSVG(c.user.avatar, { size: 36 }) : "<i class='ti ti-users-group' aria-hidden='true'></i>"}</span>
+        <span class="grow"><b>${esc(c.title)}</b>
+          <span class="muted small one-line">${c.last ? (c.last.hidden ? `<i class='ti ti-shield-check' aria-hidden='true'></i> ${t("скрыто ИИ-фильтром")}` : `${esc(c.last.name)}: ${(c.last.body ? esc(c.last.body) : t("вложение"))}`) : t("нет сообщений")}</span></span></a>`).join("")}
       <a class="chat-item" href="#/people"><span class="chat-ic"><i class='ti ti-plus' aria-hidden='true'></i></span><span class="grow muted">${t("Написать человеку")}</span></a>
     </aside>
     <section class="card chat-box">
       <header class="chat-head"><b>${titleOf(current)}</b>
-        <span class="muted small">${current.kind === "party" ? t("видят только участники пати") : current.kind === "dm" ? t("видите только вы двое") : t("ИИ-фильтр скрывает мошенников, рекламу и увод в другие мессенджеры")}</span></header>
+        <span class="muted small">${current.kind === "party" ? t("видят только участники пати") : t("видите только вы двое")} · ${t("ИИ-фильтр скрывает мошенников и рекламу")}</span></header>
       <div class="safety small"><i class='ti ti-shield-check' aria-hidden='true'></i> ${t("Никогда не переводите предоплату незнакомцам и не уходите в WhatsApp по просьбе «хозяина» — это частая схема.")}</div>
       <div class="msgs" id="msgs"><div class="spinner"></div></div>
       <form class="chat-form" id="send">

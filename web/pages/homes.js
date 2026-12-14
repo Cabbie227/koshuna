@@ -1,25 +1,31 @@
 // Жильё на карте (доступно и без входа) + проверка любого объявления: честная цена, мошенник, посредник.
 "use strict";
 
-const HF = JSON.parse(localStorage.getItem("homeFilters") || "null") || { budget: 15000, radius: 3, people: 2, hide_risky: true, hide_brokers: false, kind: "any", include_demo: true };
+const HF = JSON.parse(localStorage.getItem("homeFilters") || "null") || { budget: 20000, radius: 5, people: 3, hide_risky: true, hide_brokers: false, kind: "any" };
+
+// «Жильё» = поиск на карте + «Сдать жильё» + проверка любого объявления — вкладки одного раздела
+const homesHead = (on) => `<div class="homes-head"><h1>${t("Жильё")}</h1><div class="seg">
+  <a href="#/homes" class="${on === "homes" ? "on" : ""}"><i class='ti ti-map-2' aria-hidden='true'></i> ${t("Поиск на карте")}</a>
+  <a href="#/sell" class="${on === "sell" ? "on" : ""}"><i class='ti ti-home-plus' aria-hidden='true'></i> ${t("Сдать жильё")}</a>
+  <a href="#/check" class="${on === "check" ? "on" : ""}"><i class='ti ti-shield-search' aria-hidden='true'></i> ${t("Проверить объявление")}</a></div></div>`;
 
 PAGES.homes = function () {
   const f = HF;
   f.university = f.university && unis().includes(f.university) ? f.university : S.me?.university || unis()[0];
-  view.innerHTML = `
+  view.innerHTML = homesHead("homes") + `
   <div class="card filters">
     ${sel("h-uni", "Университет", unis().map((u) => [u, u]), f.university)}
     ${rng("h-budget", "Бюджет на человека", 4000, 50000, 500, f.budget, "som")}
     ${rng("h-radius", "Радиус от вуза", 0.5, 10, 0.5, f.radius, "km")}
     ${rng("h-people", "Сколько человек", 1, 10, 1, f.people, "people")}
     <div class="toggles">
-      ${sel("h-kind", "Тип", [["any", "квартиры и дома"], ["apartment", "квартиры"], ["house", "частные дома"]], f.kind)}
+      <select id="h-kind" aria-label="${t("Тип")}">${[["any", "квартиры и дома"], ["apartment", "только квартиры"], ["house", "только частные дома"]].map(([v, l]) =>
+        `<option value="${v}" ${v === f.kind ? "selected" : ""}>${t(l)}</option>`).join("")}</select>
       <label class="check"><input type="checkbox" id="h-risky" ${f.hide_risky ? "checked" : ""}>${t("Скрыть высокий риск")}</label>
       <label class="check"><input type="checkbox" id="h-brokers" ${f.hide_brokers ? "checked" : ""}>${t("Скрыть посредников")}</label>
-      <label class="check"><input type="checkbox" id="h-demo" ${f.include_demo ? "checked" : ""}>${t("Показывать демо-объявления")}</label>
     </div>
   </div>
-  <div class="summary" id="summary"></div>
+  <p class="summary" id="summary"></p>
   <div class="split">
     <div class="sticky"><div id="map" class="map"></div><p class="muted small legend"><i class="dot" style="background:var(--green)"></i>${t("честная цена")} <i class="dot" style="background:var(--amber)"></i>${t("дороже рынка")} <i class="dot" style="background:var(--red)"></i>${t("высокий риск")} <i class="dot" style="background:var(--violet)"></i>${t("посредник")}</p></div>
     <div class="list" id="list"><div class="spinner"></div></div>
@@ -33,15 +39,15 @@ PAGES.homes = function () {
   let timer;
   const load = async (fit) => {
     Object.assign(f, { university: $("#h-uni").value, budget: +$("#h-budget").value, radius: +$("#h-radius").value, people: +$("#h-people").value,
-      kind: $("#h-kind").value, hide_risky: $("#h-risky").checked, hide_brokers: $("#h-brokers").checked, include_demo: $("#h-demo").checked });
+      kind: $("#h-kind").value, hide_risky: $("#h-risky").checked, hide_brokers: $("#h-brokers").checked });
     localStorage.setItem("homeFilters", JSON.stringify(f));
     const q = new URLSearchParams(f);
     const data = await api(`/api/listings?${q}`);
     if (!$("#list")) return;
     const s = data.summary;
-    $("#summary").innerHTML = `<span class="pill">${t("найдено")}: <b>${fmt(s.total)}</b></span><span class="pill">${t("честная цена")}: <b>${fmt(s.fair)}</b></span>
-      <span class="pill">${t("высокий риск")}: <b style="color:var(--red)">${fmt(s.high_risk)}</b></span><span class="pill">${t("посредники")}: <b style="color:#5B4FA8">${fmt(s.brokers)}</b></span>
-      ${s.median_per_person ? `<span class="pill">${t("медиана на человека")}: <b>${som(s.median_per_person)}</b></span>` : ""}`;
+    // итог одной фразой, а не рядом плашек
+    $("#summary").innerHTML = s.total ? `<b>${t("Найдено: {x}", { x: fmt(s.total) })}.</b> ${t("По честной цене — {f}, от посредников — {b}, с высоким риском — {r}.", { f: fmt(s.fair), b: fmt(s.brokers), r: fmt(s.high_risk) })}
+      ${s.median_per_person ? t("Обычно выходит {x} на человека.", { x: som(s.median_per_person) }) : ""}` : "";
     layer.clearLayers();
     const u = data.university;
     L.marker([u.lat, u.lon], { icon: uniIcon(), zIndexOffset: 1000 }).bindTooltip(u.name).addTo(layer);
@@ -58,6 +64,7 @@ PAGES.homes = function () {
       if (!S.me) return go("#/login");
       await act(() => post("/api/party/options", { lid: b.dataset.add }), t("Добавлено в варианты пати"));
     }));
+    $$("#list [data-owner]").forEach((b) => b.addEventListener("click", () => writeOwner(+b.dataset.owner, b.dataset.lid)));
     $$("#list [data-share]").forEach((b) => b.addEventListener("click", () => S.me ? shareTo("listing", b.dataset.share) : go("#/login")));
   };
   const focus = (lid, fromList) => {
@@ -70,25 +77,37 @@ PAGES.homes = function () {
   return load(true);
 };
 
+// адрес и условия хозяина (есть только у объявлений, добавленных на koshuna)
+function listingTerms(l) {
+  const parts = [
+    l.address && `<i class='ti ti-map-pin' aria-hidden='true'></i> ${esc(l.address)}`,
+    l.max_people && t("до {x} человек", { x: l.max_people }),
+    l.source === "user" && (l.utilities ? t("коммуналка включена") : t("коммуналка отдельно")),
+    l.deposit ? t("залог {x}", { x: som(l.deposit) }) : l.source === "user" && t("без залога"),
+  ].filter(Boolean);
+  return parts.length ? `<div class="terms small">${parts.join(", ")}</div>` : "";
+}
+
 function homeListing(it) {
-  const tr = it.travel.walk <= 25 ? `<i class='ti ti-walk' aria-hidden='true'></i> ${it.travel.walk} ${t("мин")}` : `<i class='ti ti-bus' aria-hidden='true'></i> ${it.travel.transit} ${t("мин")}`;
+  const way = it.travel.walk <= 25 ? t("{x} мин пешком до вуза", { x: it.travel.walk }) : t("{x} мин на транспорте до вуза", { x: it.travel.transit });
+  const what = `${it.kind === "house" ? t("Дом") + ", " : ""}${it.rooms} ${t("комн.")}, ${Math.round(it.area)} м²`;
   return `<article class="card listing" data-lid="${it.lid}">
-    <div class="top"><div><b>${it.kind === "house" ? "<i class='ti ti-home-2' aria-hidden='true'></i> " + t("Дом") : "<i class='ti ti-building' aria-hidden='true'></i>"} ${it.rooms}${t("к")}, ${Math.round(it.area)} м² · ${esc(it.district)}</b>
-      <div class="muted small">${tr} · ${it.dist_km} ${t("км")}${it.floor ? ` · ${it.floor}/${it.total_floors} ${t("эт.")}` : ""} · ${esc(tv(it.renovation))}</div></div></div>
-    <div style="margin-top:6px"><span class="price">${som(it.price)}</span><span class="muted">${t("/мес")}</span>
-      ${HF.people > 1 ? `<span class="muted small"> · ${t("по {x} на человека", { x: som(it.per_person) })}</span>` : ""}
-      <span class="muted small"> · ${t("рынок ~{x}", { x: som(it.fair_price) })}</span></div>
+    <div class="top"><div class="grow"><h3 style="margin:0">${what}</h3><div class="muted small">${esc(it.address || it.district)}</div></div>
+      <div style="text-align:right"><span class="price">${som(it.price)}</span><div class="muted small">${t("в месяц")}</div></div></div>
+    <div class="small" style="margin-top:8px">${way}${it.floor ? `, ${t("{a} этаж из {b}", { a: it.floor, b: it.total_floors })}` : ""}, ${esc(tv(it.renovation))}</div>
+    <div class="small muted">${HF.people > 1 ? t("по {x} на человека", { x: som(it.per_person) }) + ", " : ""}${t("рынок ~{x}", { x: som(it.fair_price) })}</div>
+    ${listingTerms({ ...it, address: "" })}
     ${listingBadges(it)}
-    ${it.description ? `<div class="desc">${esc(it.description)}</div>` : ""}
-    <div class="actions-row"><button class="btn btn-small" data-add="${it.lid}"><i class='ti ti-plus' aria-hidden='true'></i> ${t("В пати")}</button><button class="btn btn-small btn-ghost" data-share="${it.lid}">${t("Отправить")}</button>
-      ${it.url ? `<a class="btn btn-small btn-ghost" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${t("Открыть")} <i class='ti ti-external-link' aria-hidden='true'></i></a>` : ""}</div>
+    <div class="actions-row"><button class="btn btn-small" data-add="${it.lid}"><i class='ti ti-plus' aria-hidden='true'></i> ${t("В пати")}</button>
+      ${it.owner_id && it.owner_id !== S.me?.id ? `<button class="btn btn-small btn-ghost" data-owner="${it.owner_id}" data-lid="${it.lid}"><i class='ti ti-message-circle' aria-hidden='true'></i> ${t("Написать хозяину")}</button>` : ""}
+      ${it.url ? `<a class="btn btn-small btn-ghost" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${t(/lalafo\.kg/.test(it.url) ? "Открыть на lalafo" : "Открыть")} <i class='ti ti-external-link' aria-hidden='true'></i></a>` : ""}
+      <button class="btn btn-small btn-quiet" data-share="${it.lid}"><i class='ti ti-send' aria-hidden='true'></i> ${t("Отправить")}</button></div>
   </article>`;
 }
 
 PAGES.check = function () {
-  view.innerHTML = `
-  <h2>${t("Проверить объявление")}</h2>
-  <p class="muted" style="max-width:780px">${t("Нашли квартиру на lalafo, house.kg или в Instagram? Перенесите данные — ИИ скажет честную цену, риск мошенничества и похоже ли на посредника. Ничего не сохраняется, пока вы не нажмёте «Опубликовать».")}</p>
+  view.innerHTML = homesHead("check") + `
+  <p class="muted" style="max-width:780px">${t("Нашли квартиру на lalafo, house.kg или в Instagram? Перенесите данные — ИИ скажет честную цену, риск мошенничества и похоже ли на посредника. Ничего не сохраняется.")}</p>
   <div class="split">
     <form class="card" id="cf">
       <label>${t("Где квартира — нажмите на карту")}</label><div id="cmap" class="map-small"></div><div class="muted small" id="cpt" style="margin:6px 0 12px"></div>
@@ -103,7 +122,7 @@ PAGES.check = function () {
       <div class="row"><div class="field"><label for="c-contact">${t("Контакт")}</label><input id="c-contact" type="text" maxlength="100" placeholder="+996…, WhatsApp"></div>
         <div class="field"><label for="c-age">${t("Возраст аккаунта, дней")}</label><input id="c-age" type="number" min="0" max="10000"><div class="hint">${t("если видно на сайте")}</div></div></div>
       <div class="field"><label for="c-url">${t("Ссылка")}</label><input id="c-url" type="url" maxlength="300" placeholder="https://"></div>
-      <div class="actions-row"><button class="btn"><i class='ti ti-search' aria-hidden='true'></i> ${t("Проверить")}</button><button type="button" class="btn btn-ghost" id="pub">${t("Опубликовать")}</button></div>
+      <div class="actions-row"><button class="btn"><i class='ti ti-search' aria-hidden='true'></i> ${t("Проверить")}</button><a class="btn btn-ghost" href="#/sell"><i class='ti ti-home-plus' aria-hidden='true'></i> ${t("Сдаёте сами? Добавить объявление")}</a></div>
     </form>
     <div class="sticky" id="cres"></div>
   </div>`;
@@ -118,13 +137,6 @@ PAGES.check = function () {
       description: v("#c-desc"), contact: v("#c-contact"), account_age_days: v("#c-age") === "" ? null : +v("#c-age"), url: v("#c-url") || null };
   };
   $("#cf").addEventListener("submit", async (e) => { e.preventDefault(); const b = collect(); if (b) { const r = await act(() => post("/api/check", b)); if (r) checkResult(r); } });
-  $("#pub").addEventListener("click", async () => {
-    if (!S.me) return go("#/login");
-    if (!$("#cf").reportValidity()) return;
-    const b = collect(); if (!b) return;
-    const r = await act(() => post("/api/listings", b), t("Опубликовано — объявление видно всем на карте"));
-    if (r) checkResult(await post("/api/check", b));
-  });
 };
 
 function checkResult(r) {

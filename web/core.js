@@ -156,8 +156,6 @@ function avatarSVG(a = {}, { size = 48, framed = true } = {}) {
   </svg>`;
 }
 
-const ZODIAC = { aries: "♈", taurus: "♉", gemini: "♊", cancer: "♋", leo: "♌", virgo: "♍", libra: "♎", scorpio: "♏",
-  sagittarius: "♐", capricorn: "♑", aquarius: "♒", pisces: "♓" };
 
 // ---------- подписи значений анкеты ----------
 const LBL = {
@@ -179,10 +177,10 @@ const LBL = {
   flag: { scam: "похоже на мошенничество", ads: "реклама", offplatform: "зовут в другой мессенджер / контакты", reported: "много жалоб" },
 };
 const FIELD_NAMES = { email: "Почта", password: "Пароль", name: "Имя", age: "Возраст", budget: "Бюджет", telegram: "Telegram",
-  languages: "Языки", title: "Название", place: "Место", starts_at: "Дата", body: "Сообщение" };
-const whyText = (why) => [
-  ...why.pros.map((k) => `<span class="tag pro">${t(LBL.pros[k])}</span>`),
-  ...why.cons.map((k) => `<span class="tag con">${t(LBL.cons[k])}</span>`),
+  languages: "Языки", title: "Название", body: "Сообщение" };
+const whyText = (why) => [  // два главных плюса и один главный минус — больше глаз не читает
+  ...why.pros.slice(0, 2).map((k) => `<span class="tag pro">${t(LBL.pros[k])}</span>`),
+  ...why.cons.slice(0, 1).map((k) => `<span class="tag con">${t(LBL.cons[k])}</span>`),
 ].join("");
 const reasons = (list, dict) => list.map((r) => t(dict[r.code] || r.code, { x: r.value })).join(", ");
 function compatColor(p) { return p >= 0.7 ? "var(--green)" : p >= 0.45 ? "var(--amber-d)" : "var(--red)"; }
@@ -198,14 +196,18 @@ const uniIcon = () => L.divIcon({ className: "", html: `<img src="/logo.svg" wid
 
 // ---------- навигация ----------
 const NAV = [
-  ["party", "Пати", "<i class='ti ti-users-group' aria-hidden='true'></i>"], ["chat", "Чат", "<i class='ti ti-message-circle' aria-hidden='true'></i>"], ["events", "Ивенты", "<i class='ti ti-confetti' aria-hidden='true'></i>"], ["homes", "Жильё", "<i class='ti ti-home' aria-hidden='true'></i>"], ["people", "Люди", "<i class='ti ti-heart-handshake' aria-hidden='true'></i>"],
+  ["party", "Пати", "<i class='ti ti-users-group' aria-hidden='true'></i>"], ["homes", "Жильё", "<i class='ti ti-home' aria-hidden='true'></i>"],
+  ["people", "Соседи", "<i class='ti ti-heart-handshake' aria-hidden='true'></i>"], ["chat", "Чаты", "<i class='ti ti-message-circle' aria-hidden='true'></i>"],
 ];
 function renderChrome(route) {
   document.documentElement.lang = S.lang;
-  const base = route.split("/")[0];
+  const base = NAV_GROUP[route.split("/")[0]] || route.split("/")[0];
   const nb = (r) => (["party", "chat", "people"].includes(r) ? `<span class="nb" data-nb="${r}"></span>` : "");
-  $("#nav").innerHTML = NAV.map(([r, label]) => `<a href="#/${r}" class="${base === r ? "active" : ""}">${t(label)}${nb(r)}</a>`).join("")
-    + `<a href="#/ai" class="${base === "ai" ? "active" : ""}">${t("Как работает ИИ")}</a>`;
+  $("#nav").innerHTML = NAV.map(([r, label]) => `<a href="#/${r}" class="${base === r ? "active" : ""}">${t(label)}${nb(r)}</a>`).join("");
+  $("#footer").innerHTML = `<div class="foot-in">
+    <span class="foot-brand"><img src="/logo.svg" alt="" width="22" height="22"> koshuna · ${t("соседи и жильё для студентов Бишкека")}</span>
+    <nav class="foot-links"><a href="#/check">${t("Проверить объявление")}</a><a href="#/ai">${t("Как работает ИИ")}</a>
+      <a href="https://github.com/Cabbie227/koshuna" target="_blank" rel="noopener noreferrer"><i class='ti ti-brand-github' aria-hidden='true'></i> GitHub</a></nav></div>`;
   const tabs = [...NAV.slice(0, 4), ["profile", "Профиль", "<i class='ti ti-user' aria-hidden='true'></i>"]];
   $("#tabbar").innerHTML = tabs.map(([r, label, ic]) => `<a href="#/${r}" class="${base === r ? "active" : ""}"><span>${ic}${nb(r)}</span>${t(label)}</a>`).join("");
   $("#lang").innerHTML = LANGS.map(([code, short, full]) =>
@@ -213,10 +215,11 @@ function renderChrome(route) {
   $("#me-btn").innerHTML = S.me
     ? `<button type="button" class="bell" id="bell" aria-label="${t("Уведомления")}" aria-expanded="false"><i class='ti ti-bell' aria-hidden='true'></i><span class="nb" data-nb="total"></span></button>
        <a href="#/profile" class="me-chip">${avatarSVG(S.me.avatar, { size: 30 })}<span>${esc(S.me.name)}</span></a>`
-    : `<a class="btn btn-small btn-ghost" href="#/login">${t("Войти")}</a><a class="btn btn-small" href="#/register">${t("Регистрация")}</a>`;
+    : `<a class="btn btn-small btn-ghost" href="#/login">${t("Войти")}</a><a class="btn btn-small reg-btn" href="#/register">${t("Регистрация")}</a>`;
 }
 
-const NEED_LOGIN = new Set(["party", "chat", "events", "people", "u", "profile", "mod"]);
+const NAV_GROUP = { check: "homes", sell: "homes" };  // «Сдать жильё» и «Проверить объявление» — вкладки «Жилья»
+const NEED_LOGIN = new Set(["party", "chat", "people", "u", "profile", "mod"]);
 function router() {
   const route = location.hash.replace(/^#\/?/, "");
   const [name, ...rest] = route.split("/");

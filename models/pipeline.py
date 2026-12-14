@@ -35,9 +35,19 @@ def load_listings_csv() -> pd.DataFrame:
         r = r.dropna(subset=["lat", "lon", "price", "area"])  # без координат и цены объявление бесполезно
         if len(r):
             r["source"] = "real"
-            r["lid"] = "r" + r.index.astype(str)
+            ext = r["lalafo_id"].astype("Int64").astype(str) if "lalafo_id" in r else r.index.astype(str)
+            r["lid"] = "r" + ext  # id с сайта-источника: ссылки «поделиться» не ломаются при обновлении выборки
             frames.append(r)
+    if len(frames) > 1 and len(frames[1]) >= 30:
+        # Калибровка симулятора по реальному рынку: синтетика сгенерирована со старыми ценами за м²,
+        # реальные объявления дороже. Сдвигаем синтетику так, чтобы медианная цена за м² совпала с реальной —
+        # иначе модель цены считала бы почти любое реальное объявление «дороже рынка».
+        real_m2 = (frames[1].price / frames[1].area).median()
+        syn_m2 = (syn.price / syn.area).median()
+        syn["price"] = (syn.price * real_m2 / syn_m2).round(-2)
+        syn.attrs["calibration"] = round(float(real_m2 / syn_m2), 2)
     df = pd.concat(frames, ignore_index=True)
+    df.attrs["calibration"] = syn.attrs.get("calibration", 1.0)
     for c in LISTING_COLUMNS:
         if c not in df:
             df[c] = np.nan
@@ -51,7 +61,9 @@ class Engine:
         self.districts = pd.read_csv(DATA / "districts.csv")
         self.students = pd.read_csv(DATA / "students.csv")
         pairs = pd.read_csv(DATA / "pairs.csv")
-        listings = self.add_geo(load_listings_csv())
+        raw = load_listings_csv()
+        calibration = raw.attrs.get("calibration", 1.0)
+        listings = self.add_geo(raw)
 
         # 1) Цена. У реальных объявлений метка мошенничества обычно неизвестна — считаем честными.
         for_price = listings.assign(is_fraud=listings.is_fraud.fillna(0))
@@ -86,12 +98,23 @@ class Engine:
 
         self.listings = self.score(listings)
         party_metrics = party.evaluate(self.listings, self.students, self.unis)
+        price_metrics["synthetic_calibration"] = calibration
         self.metrics = {"price": price_metrics, "fraud": fraud_metrics, "broker": broker_metrics,
                         "matching": match_metrics, "chat": chat_metrics, "party": party_metrics}
 
     # ---------- гео ----------
+    def visible(self) -> pd.DataFrame:
+        """Что видят люди: реальные объявления и добавленные на koshuna. Синтетика нужна только для обучения
+        моделей; на карту она попадает, лишь если реальных объявлений нет совсем (например, свежий клон без data/)."""
+        shown = self.listings[self.listings.source.isin(["real", "user"])]
+        return shown if (self.listings.source == "real").any() else self.listings
+
     def add_geo(self, df: pd.DataFrame) -> pd.DataFrame:
         df = df.copy()
+        if df.district.isna().any():  # у реальных объявлений район модели = ближайший из data/districts.csv
+            dd = np.column_stack([haversine_km(df.lat, df.lon, r.lat, r.lon) for r in self.districts.itertuples()])
+            nearest = self.districts.district.values[dd.argmin(axis=1)]
+            df["district"] = df.district.fillna(pd.Series(nearest, index=df.index))
         df["dist_center_km"] = haversine_km(df.lat, df.lon, *BISHKEK_CENTER)
         d = np.column_stack([haversine_km(df.lat, df.lon, u.lat, u.lon) for u in self.unis.itertuples()])
         df["dist_uni_km"] = d.min(axis=1)

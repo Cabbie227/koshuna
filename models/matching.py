@@ -89,4 +89,6 @@ def explain(model, feat_row: pd.Series, n=3) -> dict:
     contrib = pd.Series(model.coef_[0] * (feat_row[FEATURES].values - 0.5), index=FEATURES)
     pros = [k for k, v in contrib.nlargest(n).items() if v > 0.05]
     cons = [k for k, v in contrib.nsmallest(2).items() if v < -0.25]
-    return {"pros": pros, "cons": cons}
+    # для слабого звена: где пара расходится сильнее всего, даже если расхождение небольшое
+    weak = [k for k, v in contrib.nsmallest(3).items() if v < 0]
+    return {"pros": pros, "cons": cons, "weak": weak}

@@ -56,7 +56,9 @@ def party_summary(p: dict, viewer=None) -> dict:
 @router.get("/parties")
 def list_parties(scope: str = "open", user=Depends(auth.current_user)):
     """Открытые пати + насколько я впишусь в каждую (совместимость пати, если бы я вступил)."""
-    rows = db.q("SELECT * FROM parties WHERE is_open = 1 ORDER BY is_demo, created_at DESC")
+    # пати из песочниц демо-входа (лидер с почтой @demo.koshuna.kg) видит только их владелец
+    rows = db.q("SELECT p.* FROM parties p LEFT JOIN users u ON u.id = p.leader_id WHERE p.is_open = 1 "
+                "AND (u.email IS NULL OR u.email NOT LIKE '%@demo.koshuna.kg') ORDER BY p.is_demo, p.created_at DESC")
     if scope == "uni":
         rows = [r for r in rows if r["university"] == user["university"]]
     me_df = pd.DataFrame([user])
@@ -264,7 +266,7 @@ def party_homes(user=Depends(auth.current_user)):
     """ИИ-подбор: квартиры и дома под всю пати + варианты, которые кинули участники, с голосами."""
     p = _my_party(user)
     members = _members_df(p["id"])
-    picks = party_ai.listings_for_party(engine.listings, members, engine.unis, top=25)
+    picks = party_ai.listings_for_party(engine.visible(), members, engine.unis, top=25)
     names = dict(zip(members.id, members.name))
     for it in picks:
         it["listing"] = listing_json(listing_by_lid(it["lid"]))

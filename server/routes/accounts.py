@@ -8,7 +8,7 @@ from models import matching
 from models import party as party_ai
 from server import auth, db
 from server.schemas import LoginIn, ProfileIn, RegisterIn
-from server.state import engine, friend_ids, party_of, public_user, users_df
+from server.state import drop_user_listings, engine, friend_ids, party_of, public_user, users_df
 
 router = APIRouter(prefix="/api")
 
@@ -69,6 +69,7 @@ def delete_me(response: Response, user=Depends(auth.current_user),
     from server.routes.parties import leave_party  # чтобы лидерство перешло другому
     if party_of(user["id"]):
         leave_party(user)
+    drop_user_listings(user["id"])
     db.ex("DELETE FROM users WHERE id = ?", (user["id"],))
     auth.end_session(response, koshuna_session)
     return {"ok": True}
@@ -106,7 +107,10 @@ def people(scope: str = "all", search: str = "", include_demo: bool = True, limi
         pool = pool[pool.id.isin(friends)]
     # фильтры, которые человек задал сам (пол/возраст соседей) — в обе стороны
     pool = pool[[party_ai.allowed_with(user, r) and party_ai.allowed_with(r, user) for r in pool.to_dict("records")]]
-    top = compat_with(user, pool).sort_values(["is_demo", "compatibility"], ascending=[True, False]).head(limit)
+    ranked = compat_with(user, pool).sort_values(["compatibility", "is_demo"], ascending=[False, True])  # самые совместимые сверху
+    # у сгенерированных демо-людей имена повторяются — в выдаче оставляем одного с таким именем
+    ranked = ranked[~(ranked.is_demo.astype(bool) & ranked.duplicated("name"))]
+    top = ranked.head(limit)
     return {"items": [public_user(r, user, friends) | {"compatibility": round(float(r["compatibility"]), 3),
                                                         "why": r["why"]} for r in top.to_dict("records")]}
 

@@ -1,7 +1,6 @@
 """Сквозные тесты основных сценариев koshuna (запуск: pytest -q)."""
 import os
 import tempfile
-from datetime import datetime, timedelta
 
 os.environ["KOSHUNA_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ["KOSHUNA_MODERATORS"] = "nazar@test.kg"
@@ -118,13 +117,14 @@ def test_friends_and_dm(users):
 
 def test_chat_filter_and_moderation(users):
     n, a = users["nazar"], users["aibek"]
-    ok = a.post("/api/chat?channel=global", json={"body": "Кто идёт на футбол в субботу?"}).json()
+    dm = a.post("/api/dm", json={"user_id": n.uid}).json()["channel"]
+    ok = a.post(f"/api/chat?channel={dm}", json={"body": "Кто идёт на футбол в субботу?"}).json()
     assert ok["flag"] is None
-    bad = a.post("/api/chat?channel=global", json={"body": "Пишите в ватсап 0555 123 456, есть квартиры"}).json()
+    bad = a.post(f"/api/chat?channel={dm}", json={"body": "Пишите в ватсап 0555 123 456, есть квартиры"}).json()
     assert bad["flag"] == "offplatform" and bad["hidden"]
-    scam = a.post("/api/chat?channel=global", json={"body": "Срочно сдаю, нужна предоплата, без просмотра"}).json()
+    scam = a.post(f"/api/chat?channel={dm}", json={"body": "Срочно сдаю, нужна предоплата, без просмотра"}).json()
     assert scam["flag"] == "scam"
-    assert a.post("/api/chat?channel=uni:КНУ им. Ж. Баласагына", json={"body": "hi"}).status_code == 403
+    assert a.post("/api/chat?channel=global", json={"body": "hi"}).status_code == 404  # общего чата больше нет
     queue = n.get("/api/mod/queue").json()["items"]
     assert any(m["id"] == bad["id"] for m in queue)
     assert a.get("/api/mod/queue").status_code == 403
@@ -135,22 +135,9 @@ def test_chat_filter_and_moderation(users):
 
 def test_antiflood(users):
     s = users["asel"]
-    codes = [s.post("/api/chat?channel=global", json={"body": f"сообщение номер {i}"}).status_code for i in range(8)]
+    dm = s.post("/api/dm", json={"user_id": users["nazar"].uid}).json()["channel"]
+    codes = [s.post(f"/api/chat?channel={dm}", json={"body": f"сообщение номер {i}"}).status_code for i in range(8)]
     assert 429 in codes
-
-
-def test_events(users):
-    n, s = users["nazar"], users["asel"]
-    when = (datetime.now() + timedelta(days=2)).isoformat(timespec="minutes")
-    r = n.post("/api/events", json={"scope": "uni", "title": "Футбол после пар", "starts_at": when,
-                                    "place": "Стадион", "capacity": 2, "category": "футбол"})
-    assert r.status_code == 200
-    eid = r.json()["id"]
-    e = next(x for x in s.get("/api/events?scope=uni").json()["items"] if x["id"] == eid)
-    assert e["recommended"] and len(e["going"]) == 1
-    assert s.post(f"/api/events/{eid}/go").json()["going"] is True
-    assert users["aibek"].post(f"/api/events/{eid}/go").status_code == 409  # мест нет
-    assert len(s.get("/api/events?scope=global").json()["items"]) > 0  # демо-ивенты
 
 
 def test_listings_check_and_publish(users):
@@ -165,6 +152,47 @@ def test_listings_check_and_publish(users):
     assert n.post("/api/check", json=broker).json()["is_broker"]
     assert n.post("/api/listings", json=bad | {"price": 16000, "description": "Рядом с Ала-Тоо"}).status_code == 200
     assert TestClient(app).post("/api/listings", json=bad).status_code == 401
+
+
+def test_sell_own_listing(users, monkeypatch):
+    """«Сдать жильё»: условия хозяина, «Мои объявления», фильтр по числу жильцов, снятие, чужое не снять."""
+    n, a = users["nazar"], users["aibek"]
+    flat = dict(lat=42.8746, lon=74.6033, rooms=2, area=54, floor=4, total_floors=9, renovation="косметический",
+                furnished=True, price=24000, description="Рядом остановка, можно студентам",
+                address="Киевская 44", max_people=2, utilities=True, deposit=10000)
+    lid = n.post("/api/listings", json=flat).json()["lid"]
+    mine = n.get("/api/my/listings").json()["items"]
+    assert mine[0]["lid"] == lid and mine[0]["address"] == "Киевская 44" and mine[0]["utilities"]
+    assert mine[0]["owner_id"] == n.uid and mine[0]["deposit"] == 10000
+    near = dict(university=UNI, budget=50000, radius=10)
+    ids = lambda people: {x["lid"] for x in a.get("/api/listings", params=near | {"people": people, "limit": 5000}).json()["items"]}
+    assert lid in ids(2) and lid not in ids(3)            # хозяин пускает максимум двоих
+    house = n.post("/api/listings", json=flat | {"kind": "house", "floor": 7, "total_floors": 7}).json()["lid"]
+    assert next(x for x in n.get("/api/my/listings").json()["items"] if x["lid"] == house)["floor"] == 1
+    assert a.delete(f"/api/listings/{lid}").status_code == 403   # чужое снять нельзя
+    assert n.delete(f"/api/listings/{lid}").status_code == 200
+    assert lid not in {x["lid"] for x in n.get("/api/my/listings").json()["items"]}
+    # поиск адреса: короткий запрос не уходит наружу, ответ OpenStreetMap кэшируется
+    from server.routes import listings as L
+    assert n.get("/api/geocode", params={"q": "ab"}).json() == {"items": []}
+    calls = []
+
+    class Resp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b'[{"display_name": "44, Kievskaya, Bishkek, KG", "lat": "42.87", "lon": "74.60"}]'
+
+    monkeypatch.setattr(L.urllib.request, "urlopen", lambda req, timeout=10: calls.append(req) or Resp())
+    monkeypatch.setattr(L, "GEO_CACHE", L.Path(tempfile.mkdtemp()) / "geo.json")
+    for _ in range(2):
+        r = n.get("/api/geocode", params={"q": "Киевская 44"}).json()["items"]
+        assert r[0]["lat"] == 42.87 and r[0]["label"].startswith("44")
+    assert len(calls) == 1
+    # удалил аккаунт — его объявления пропали с карты
+    owner = register("Хозяин", "owner@test.kg")
+    gone = owner.post("/api/listings", json=flat).json()["lid"]
+    owner.delete("/api/me")
+    assert n.get(f"/api/listings/{gone}").status_code == 404
 
 
 def test_delete_account(users):
@@ -188,6 +216,11 @@ def test_demo_login():
     me = c.get("/api/me").json()["user"]
     names = {p["id"] for p in other.get("/api/people", params={"limit": 500}).json()["items"]}
     assert me["id"] not in names
+    assert pid not in {p["id"] for p in other.get("/api/parties").json()["items"]}  # и её пати тоже
+    # ИИ-фильтр в демо: «хозяин» прислал схему с предоплатой — сообщение скрыто
+    dms = [ch for ch in c.get("/api/chats").json()["items"] if ch["kind"] == "dm"]
+    msgs = [m for ch in dms for m in c.get(f"/api/chat?channel={ch['channel']}").json()["items"]]
+    assert any(m["hidden"] and m["flag"] == "scam" for m in msgs)
 
 
 def test_notifications_and_telegram(monkeypatch):
@@ -231,3 +264,27 @@ def test_notifications_and_telegram(monkeypatch):
     assert any(chat == "777" and "Колокол" in text for chat, text in sent)
     TestClient(app).post("/api/telegram/webhook", headers=hdr, json={"message": {"chat": {"id": 777}, "text": "/stop"}})
     assert not b.get("/api/telegram").json()["linked"]
+
+
+def test_roommate_feed():
+    """Лента «Ищу соседей»: примеры есть сразу, один живой запрос на человека, ИИ прячет мошенников, пати прикрепляется."""
+    a, b = register("Гульнара", "gulnara@test.kg"), register("Эрмек", "ermek@test.kg")
+    items = a.get("/api/posts").json()["items"]
+    assert items and all(x["author"]["is_demo"] for x in items)              # на пустой базе лента не пустая
+    assert all(x["compatibility"] is not None for x in items)
+    a.post("/api/posts", json={"body": "Ищу соседку рядом с КГМА, бюджет до 15 000"})
+    pid = a.post("/api/posts", json={"body": "Ищу соседку рядом с КГМА, до 16 000, с февраля"}).json()["id"]
+    mine = [x for x in a.get("/api/posts").json()["items"] if x["mine"]]
+    assert [x["id"] for x in mine] == [pid]                                   # новый запрос заменил старый
+    first = b.get("/api/posts").json()["items"][0]
+    assert first["id"] == pid and not first["author"]["is_demo"]              # живые люди выше примеров
+    scam = b.post("/api/posts", json={"body": "Сдаю комнату, переведите предоплату 5000 на карту, пишите в WhatsApp"}).json()
+    assert scam["hidden"]
+    assert scam["id"] not in {x["id"] for x in a.get("/api/posts").json()["items"]}   # другие скрытое не видят
+    assert b.post("/api/posts", json={"body": "От имени пати, которой нет", "as_party": True}).status_code == 403
+    b.post("/api/parties", json={"name": "Джал Crew", "size_max": 3, "is_open": True})
+    b.post("/api/posts", json={"body": "В пати свободно два места, ищем тихих", "as_party": True})
+    post = next(x for x in a.get("/api/posts").json()["items"] if x["author"]["id"] == b.uid)
+    assert post["party"]["name"] == "Джал Crew" and post["party"]["size"] == 1
+    assert b.delete(f"/api/posts/{pid}").status_code == 403
+    assert a.delete(f"/api/posts/{pid}").status_code == 200

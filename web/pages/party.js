@@ -49,7 +49,7 @@ PAGES.party = async function (sub) {
       ${pairs.length ? pairs.slice(0, 6).map((q) => {
         const isWeak = weak && q.a === weak.a && q.b === weak.b && pairs.length > 1;
         return `<div class="pair ${isWeak ? "weak" : ""}"><div class="who"><span><i class="swatch" style="background:${pairColor(q)}"></i>${esc(byId[q.a]?.name)} ${t("и")} ${esc(byId[q.b]?.name)}</span><span>${pct(q.p)}</span></div>
-          ${isWeak ? `<p><b>${t("Слабое звено")}.</b> ${whyText(weak.why)}</p>` : ""}</div>`; }).join("")
+          ${isWeak ? `<p><b>${t("Слабое звено")}: ${t("где могут быть споры")}</b><br>${(weak.why.weak?.length ? weak.why.weak : weak.why.cons).map((k) => `<span class="tag con">${t(LBL.cons[k])}</span>`).join("") || `<span class="muted small">${t("серьёзных расхождений нет")}</span>`}</p>` : ""}</div>`; }).join("")
         + (pairs.length > 6 ? `<p class="muted small">${t("и ещё {x} пар", { x: pairs.length - 6 })}</p>` : "")
         : `<p class="muted">${t("Позови хотя бы одного человека — ИИ посчитает, насколько вы уживётесь.")}</p>`}
       <p class="muted small" style="margin-top:12px">${t("Совместимость пати = половина от средней по всем парам + половина от самой слабой пары: одна конфликтная пара портит жизнь всем.")}</p>
@@ -169,20 +169,30 @@ async function partyHomes() {
   const iAmLeader = (await api("/api/party")).party.leader_id === S.me.id;
   const commuteRow = (it) => Object.entries(it.commute).map(([uid, min]) =>
     `<span class="commute ${min > 40 ? "far" : ""}">${LBL.transportIcon[names[uid]?.transport] || ""} ${esc(names[uid]?.name)} ${min} ${t("мин")}</span>`).join("");
-  const homeCard = (it, opt) => {
+  // «чем хорош вариант» — короткие причины из ИИ-оценки, чтобы баллы не были просто числом
+  const pros = (f) => [
+    f.headroom_pct >= 15 && ["wallet", t("дешевле предела каждого на {x}%", { x: f.headroom_pct })],
+    f.max_commute <= 20 && ["clock", t("всем до вуза не больше {x} мин", { x: f.max_commute })],
+    f.area_pp >= 20 && ["ruler-2", t("по {x} м² на человека", { x: f.area_pp })],
+    f.below_market_pct >= 5 && ["trending-down", t("ниже рынка на {x}%", { x: f.below_market_pct })],
+  ].filter(Boolean);
+  const homeCard = (it, opt, rank) => {
     const l = it.listing || opt.listing;
     const fit = opt ? opt.fit : it;
     const voteBtns = opt ? `<div class="votes"><button class="vote ${opt.my_vote > 0 ? "on" : ""}" data-vote="${opt.lid}" data-v="${opt.my_vote > 0 ? 0 : 1}"><i class='ti ti-thumb-up' aria-hidden='true'></i> ${opt.likes}</button>
       <button class="vote ${opt.my_vote < 0 ? "on neg" : ""}" data-vote="${opt.lid}" data-v="${opt.my_vote < 0 ? 0 : -1}"><i class='ti ti-thumb-down' aria-hidden='true'></i> ${opt.dislikes}</button></div>` : "";
-    return `<article class="card listing ${H.chosen_lid === l.lid ? "chosen" : ""}" data-lid="${l.lid}">
-      ${H.chosen_lid === l.lid ? `<div class="chosen-tag"><i class='ti ti-trophy' aria-hidden='true'></i> ${t("Выбор пати")}</div>` : ""}
+    const why = rank && fit ? pros(fit) : [];
+    return `<article class="card listing ${H.chosen_lid === l.lid ? "chosen" : ""} ${rank ? "ranked" : ""}" data-lid="${l.lid}">
+      ${H.chosen_lid === l.lid ? `<div class="chosen-tag"><i class='ti ti-trophy' aria-hidden='true'></i> ${t("Выбор пати")}</div>` : rank ? `<div class="rank-tag">${t("{x} место", { x: rank })}</div>` : ""}
       <div class="top"><div><b>${l.kind === "house" ? "<i class='ti ti-home-2' aria-hidden='true'></i> " + t("Дом") : "<i class='ti ti-building' aria-hidden='true'></i> " + t("Квартира")} · ${l.rooms}${t("к")}, ${Math.round(l.area)} м² · ${esc(l.district)}</b>
         ${opt?.added_by ? `<div class="muted small">${t("предложил(а)")} ${esc(opt.added_by)}</div>` : ""}</div>
         ${fit ? `<div class="score">${Math.round(fit.score)}<small>/100</small></div>` : ""}</div>
       <div style="margin-top:6px"><span class="price">${som(l.price)}</span> <span class="muted small">· ${fit ? t("по {x} на человека", { x: som(fit.per_person) }) : ""}</span></div>
+      ${listingTerms(l)}
+      ${why.length ? `<ul class="pros">${why.map(([ic, x]) => `<li><i class='ti ti-${ic}' aria-hidden='true'></i> ${x}</li>`).join("")}</ul>` : ""}
       ${listingBadges(l)}
-      ${fit ? `<div class="badges">${fit.fits_all ? `<span class="badge b-low"><i class='ti ti-check' aria-hidden='true'></i> ${t("всем по бюджету")}</span>` : `<span class="badge b-high">${t("дорого для")}: ${fit.over_budget.map((u) => esc(names[u]?.name)).join(", ")}</span>`}
-        ${fit.crowded ? `<span class="badge b-medium">${t("тесно: {x} чел. на комнату", { x: fit.people_per_room })}</span>` : ""}</div>
+      ${fit ? `${!fit.fits_all || fit.crowded ? `<div class="badges">${fit.fits_all ? "" : `<span class="badge b-high">${t("дорого для")}: ${fit.over_budget.map((u) => esc(names[u]?.name)).join(", ")}</span>`}
+        ${fit.crowded ? `<span class="badge b-medium">${t("тесно: {x} чел. на комнату", { x: fit.people_per_room })}</span>` : ""}</div>` : ""}
         <div class="commutes">${commuteRow(fit)}</div>` : ""}
       <div class="actions-row">${voteBtns || `<button class="btn btn-small" data-add="${l.lid}"><i class='ti ti-plus' aria-hidden='true'></i> ${t("Предложить пати")}</button>`}
         ${iAmLeader ? `<button class="btn btn-small ${H.chosen_lid === l.lid ? "btn-ghost" : "btn-amber"}" data-choose="${H.chosen_lid === l.lid ? "" : l.lid}">${H.chosen_lid === l.lid ? t("Отменить выбор") : "<i class='ti ti-trophy' aria-hidden='true'></i> " + t("Выбрать")}</button>` : ""}
@@ -198,7 +208,9 @@ async function partyHomes() {
       <h3><i class='ti ti-checkbox' aria-hidden='true'></i> ${t("Варианты пати")} (${H.options.length})</h3>
       ${H.options.length ? H.options.map((o) => homeCard({}, o)).join("") : `<p class="muted small">${t("Пока пусто — нажмите «Предложить пати» на любом варианте ниже или в разделе «Жильё».")}</p>`}
       <h3><i class='ti ti-sparkles' aria-hidden='true'></i> ${t("ИИ-подбор для всей пати")}</h3>
-      ${H.picks.length ? H.picks.map((it) => homeCard(it)).join("") : emptyState(t("Не нашли вариантов: попробуйте поднять бюджет или разрешить больше людей в комнате."))}
+      ${H.picks.length ? H.picks.slice(0, 3).map((it, i) => homeCard(it, null, i + 1)).join("")
+        + (H.picks.length > 3 ? `<details class="more-picks"><summary>${t("Ещё {x} вариантов", { x: H.picks.length - 3 })}</summary>${H.picks.slice(3).map((it) => homeCard(it)).join("")}</details>` : "")
+        : emptyState(t("Не нашли вариантов: попробуйте поднять бюджет или разрешить больше людей в комнате."))}
     </div>
   </div>`;
   const map = makeMap("map");
@@ -219,14 +231,16 @@ async function partyHomes() {
   $$("[data-choose]").forEach((b) => b.addEventListener("click", async () => { await act(() => post("/api/party/choose", { lid: b.dataset.choose })); router(); }));
 }
 
-// значки объявления: цена, риск, посредник — нужны и в «Жильё», и в чате
+// Плашки показываем только когда есть что сказать: проблемы с ценой, риск, посредник, реальный источник.
+// Если всё чисто — одна зелёная плашка вместо четырёх.
 function listingBadges(l) {
-  return `<div class="badges">
-    <span class="badge b-${l.verdict}">${t({ cheap: "подозрительно дёшево", fair: "честная цена", over: "дороже рынка" }[l.verdict])}</span>
-    <span class="badge b-${l.risk_level}">${t({ low: "низкий риск", medium: "средний риск", high: "высокий риск" }[l.risk_level])} · ${pct(l.fraud_risk)}</span>
-    ${l.is_broker ? `<span class="badge b-broker" title="${esc(reasons(l.broker_reasons, LBL.broker))}"><i class='ti ti-receipt' aria-hidden='true'></i> ${t("посредник")}</span>` : ""}
-    ${l.source !== "synthetic" ? `<span class="badge b-real">${t(l.source === "real" ? "реальное" : "от пользователя")}</span>` : `<span class="badge b-src">${t("демо")}</span>`}
-  </div>${l.risk_level !== "low" && l.risk_reasons.length ? `<div class="reasons">${t("почему")}: ${esc(reasons(l.risk_reasons, LBL.risk))}</div>` : ""}`;
+  const out = [];
+  if (l.verdict !== "fair") out.push(`<span class="badge b-${l.verdict}">${t({ cheap: "подозрительно дёшево", over: "дороже рынка" }[l.verdict])}</span>`);
+  if (l.risk_level !== "low") out.push(`<span class="badge b-${l.risk_level}">${t({ medium: "средний риск", high: "высокий риск" }[l.risk_level])} · ${pct(l.fraud_risk)}</span>`);
+  if (l.is_broker) out.push(`<span class="badge b-broker" title="${esc(reasons(l.broker_reasons, LBL.broker))}"><i class='ti ti-receipt' aria-hidden='true'></i> ${t("посредник")}</span>`);
+  if (!out.length) out.push(`<span class="badge b-low"><i class='ti ti-shield-check' aria-hidden='true'></i> ${t("честная цена, риска нет")}</span>`);
+  if (l.source !== "synthetic") out.push(`<span class="badge b-real">${t(l.source === "real" ? (/lalafo\.kg/.test(l.url || "") ? "с lalafo" : "реальное") : "от пользователя")}</span>`);
+  return `<div class="badges">${out.join("")}</div>${l.risk_level !== "low" && l.risk_reasons.length ? `<div class="reasons">${t("почему")}: ${esc(reasons(l.risk_reasons, LBL.risk))}</div>` : ""}`;
 }
 
 // «Отправить» квартиру или пати в чат пати или другу в личку

@@ -20,13 +20,12 @@ PAGES.landing = function () {
       <div class="cta">
         <button class="btn btn-big" data-demo><i class='ti ti-player-play' aria-hidden='true'></i> ${t("Попробовать за 1 клик")}</button>
         <a class="btn btn-ghost" href="#/register"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Создать аккаунт")}</a>
-        <a class="btn btn-ghost" href="#/homes"><i class='ti ti-home' aria-hidden='true'></i> ${t("Смотреть жильё")}</a>
-        <a class="btn btn-ghost" href="#/check"><i class='ti ti-search' aria-hidden='true'></i> ${t("Проверить объявление")}</a>
       </div>
-      <p class="muted small" style="margin-top:10px">${t("Демо-вход без регистрации: сразу попадёшь в готовую пати на троих.")}</p>
+      <p class="muted small" style="margin-top:10px">${t("Демо-вход без регистрации: сразу попадёшь в готовую пати на троих.")}
+        <a href="#/homes">${t("Или посмотри жильё на карте")}</a></p>
       <div class="stats">
         <div><b>${S.meta.universities.length}</b><span class="muted">${t("вузов на карте")}</span></div>
-        <div><b>${fmt(Object.values(st.listings).reduce((a, b) => a + b, 0))}</b><span class="muted">${t("объявлений проверено ИИ")}</span></div>
+        <div><b>${fmt(Object.values(st.listings).reduce((a, b) => a + b, 0))}</b><span class="muted">${t("объявлений на карте")}</span></div>
         <div><b>6</b><span class="muted">${t("ИИ-моделей")}</span></div>
       </div>
     </div>
@@ -37,11 +36,30 @@ PAGES.landing = function () {
         [{ a: 1, b: 2, p: 0.91 }, { a: 1, b: 3, p: 0.84 }, { a: 2, b: 3, p: 0.72 }], 0.79, { label: "пример пати", animate: true })}</div>
   </section>
   ${mountains("after-hero")}
-  <section class="grid-3 section">
-    ${[["<i class='ti ti-users-group' aria-hidden='true'></i>", "Пати как в игре", "От 2 до 10 человек, открытые и закрытые. Приглашай, принимай заявки, смотри слабое звено."],
-       ["<i class='ti ti-sparkles' aria-hidden='true'></i>", "ИИ на каждом шаге", "Совместимость, честная цена, мошенники, посредники и фильтр чата — с метриками."],
-       ["<i class='ti ti-message-circle' aria-hidden='true'></i>", "Сообщество", "Общий чат, чат вуза и пати, личка, друзья и ивенты рядом с тобой."]]
-      .map(([ic, h, p]) => `<div class="card feature"><div class="icon">${ic}</div><h3>${t(h)}</h3><p class="muted">${t(p)}</p></div>`).join("")}
+  <section class="section how">
+    <h2>${t("Как это работает")}</h2>
+    <ol class="how-steps">
+      ${[["clipboard-list", "Ответь на 8 вопросов", "Режим сна, чистота, гости, курение, языки. Две минуты — и ИИ знает, с кем тебе будет спокойно."],
+         ["users-group", "Собери пати", "Позови друзей или нажми «Кого позвать»: ИИ покажет, как изменится совместимость с каждым новым человеком."],
+         ["alert-triangle", "Посмотри на слабое звено", "ИИ находит пару, где вероятнее всего будут споры, и объясняет почему. Договоритесь до переезда, а не после."],
+         ["home-check", "Выберите квартиру вместе", "Подбор под бюджет и дорогу каждого. Мошенников и посредников ИИ помечает, а вы голосуете."]]
+        .map(([ic, h, p]) => `<li><span class="how-ic"><i class='ti ti-${ic}' aria-hidden='true'></i></span><h3>${t(h)}</h3><p class="muted">${t(p)}</p></li>`).join("")}
+    </ol>
+  </section>
+  <section class="section ai-checks">
+    <div><h2>${t("Что проверяет ИИ")}</h2>
+      <p class="muted">${t("Шесть моделей, у каждой — метрики на тестовых данных и сравнение с простым правилом.")} <a href="#/ai">${t("Как это считается")}</a></p></div>
+    <ul class="checks-list">
+      ${[["heart-handshake", "Совместимость соседей", "по анкете, а не по фото"], ["scale", "Честная цена", "сколько квартира стоит на самом деле"],
+         ["shield-x", "Мошенники", "предоплата, чужие фото, цена слишком низкая"], ["receipt", "Посредники", "комиссия и один номер во многих объявлениях"],
+         ["message-off", "Фильтр чата", "прячет схемы и увод в WhatsApp"], ["map-pin", "Дорога до вуза", "для каждого с его транспортом"]]
+        .map(([ic, h, p]) => `<li><i class='ti ti-${ic}' aria-hidden='true'></i><div><b>${t(h)}</b><span class="muted small">${t(p)}</span></div></li>`).join("")}
+    </ul>
+  </section>
+  <section class="section final-cta card">
+    <h2>${t("Посмотри, как это выглядит изнутри")}</h2>
+    <p class="muted">${t("Без регистрации: готовая пати на троих, заявка, чат и подбор квартир.")}</p>
+    <button class="btn btn-big" data-demo><i class='ti ti-player-play' aria-hidden='true'></i> ${t("Попробовать за 1 клик")}</button>
   </section>`;
   runTunduk(view);
   wireDemo();
@@ -101,16 +119,17 @@ function wireForm(root) {
 const chipVals = (id) => $$(`#${id} .chip.on`).map((c) => c.dataset.v);
 
 const STEPS = [
-  { title: "Учёба и жизнь", html: (p) => `
+  // short = регистрация: только то, без чего не посчитать подбор. Остальное — в «Редактировать профиль».
+  { title: "Учёба и жизнь", regTitle: "Вуз и бюджет", html: (p, short) => `
     ${sel("f-uni", "Университет", unis().map((u) => [u, u]), p.university)}
-    ${sel("f-district", "Район, где живёшь или хочешь жить", S.meta.districts.map((d) => [d, d]), p.district)}
+    ${short ? "" : `${sel("f-district", "Район, где живёшь или хочешь жить", S.meta.districts.map((d) => [d, d]), p.district)}
     <div class="row">${sel("f-occ", "Чем занимаешься", Object.entries(LBL.occupation), p.occupation)}
       ${sel("f-pay", "Как платишь за жильё", Object.entries(LBL.payment), p.payment)}</div>
-    <div class="field"><label class="check"><input type="checkbox" id="f-deposit" ${p.deposit_ok ? "checked" : ""}>${t("Готов(а) внести залог")}</label></div>
+    <div class="field"><label class="check"><input type="checkbox" id="f-deposit" ${p.deposit_ok ? "checked" : ""}>${t("Готов(а) внести залог")}</label></div>`}
     ${rng("f-budget", "Мой бюджет в месяц (моя доля)", 4000, 50000, 500, p.budget, "som")}
     <div class="row">${sel("f-transport", "Как добираюсь до вуза", Object.entries(LBL.transport), p.transport, p.transport === "ecar" ? "" : "Электрокар — бонус: дешёвое обслуживание, можно вместе ездить за продуктами")}
       ${rng("f-share", "Со сколькими готов делить комнату", 1, 3, 1, p.room_share_max, "share")}</div>
-    <div class="field"><label for="f-hobbies">${t("Хобби, работа, чем живёшь")}</label><input id="f-hobbies" type="text" maxlength="200" value="${esc(p.hobbies)}" placeholder="${t("например: бариста по выходным, футбол, гитара")}"></div>` },
+    ${short ? "" : `<div class="field"><label for="f-hobbies">${t("Хобби, работа, чем живёшь")}</label><input id="f-hobbies" type="text" maxlength="200" value="${esc(p.hobbies)}" placeholder="${t("например: бариста по выходным, футбол, гитара")}"></div>`}` },
   { title: "Анкета совместимости", html: (p) => `
     <p class="muted small">${t("Эти ответы ИИ сравнивает с другими людьми. Чем честнее — тем точнее подбор.")}</p>
     ${rng("f-bed", "Во сколько ложусь спать", 21, 28, 1, p.bedtime, "hour")}
@@ -126,8 +145,7 @@ const STEPS = [
       <div class="av-preview" id="av-preview"></div>
       <div class="av-controls" id="av-controls"></div>
     </div>
-    <div class="row">${sel("f-zodiac", "Знак зодиака (просто для фана, в совместимость не входит)", [["", "—"], ...Object.keys(ZODIAC).map((z) => [z, `${ZODIAC[z]} ${z}`])], p.zodiac)}
-      <div class="field"><label for="f-tg">Telegram</label><input id="f-tg" type="text" maxlength="33" value="${esc(p.telegram)}" placeholder="@username"><div class="hint">${t("Видят только друзья и соседи по пати")}</div></div></div>
+    <div class="row"><div class="field"><label for="f-tg">Telegram</label><input id="f-tg" type="text" maxlength="33" value="${esc(p.telegram)}" placeholder="@username"><div class="hint">${t("Видят только друзья и соседи по пати")}</div></div></div>
     <div class="field"><label for="f-about">${t("О себе")}</label><textarea id="f-about" rows="2" maxlength="500">${esc(p.about)}</textarea></div>
     <h3 class="small">${t("Фильтры соседей (по желанию)")}</h3>
     <div class="row">${sel("f-pgender", "Пол соседей", [["any", "любой"], ["same", "только мой пол"]], p.pref_gender)}
@@ -158,17 +176,18 @@ function collectProfile(p) {
   const num = (id) => (v(id) === "" || v(id) == null ? null : +v(id));
   const out = { ...p };
   if ($("#f-uni")) Object.assign(out, {
-    university: v("#f-uni"), district: v("#f-district"), occupation: v("#f-occ"), payment: v("#f-pay"),
-    deposit_ok: $("#f-deposit").checked, budget: +v("#f-budget"), transport: v("#f-transport"),
-    room_share_max: +v("#f-share"), hobbies: v("#f-hobbies"),
+    university: v("#f-uni"), budget: +v("#f-budget"), transport: v("#f-transport"), room_share_max: +v("#f-share"),
+  });
+  if ($("#f-district")) Object.assign(out, {
+    district: v("#f-district"), occupation: v("#f-occ"), payment: v("#f-pay"), deposit_ok: $("#f-deposit").checked, hobbies: v("#f-hobbies"),
   });
   if ($("#f-bed")) Object.assign(out, {
     bedtime: +v("#f-bed"), cleanliness: +v("#f-clean"), guests: +v("#f-guests"), noise: +v("#f-noise"),
     smoking: $("#f-smoke").checked, ok_with_smoking: $("#f-oksmoke").checked,
     languages: chipVals("f-langs"), interests: chipVals("f-ints"),
   });
-  if ($("#f-zodiac")) Object.assign(out, {
-    zodiac: v("#f-zodiac"), telegram: v("#f-tg").trim(), about: v("#f-about"), pref_gender: v("#f-pgender"),
+  if ($("#f-tg")) Object.assign(out, {
+    telegram: v("#f-tg").trim(), about: v("#f-about"), pref_gender: v("#f-pgender"),
     pref_age_min: num("#f-amin"), pref_age_max: num("#f-amax"), privacy_home: v("#f-privacy"),
   });
   return out;
@@ -186,7 +205,8 @@ PAGES.register = function () {
   if (S.me) return go("#/party");
   const p = DEFAULT_PROFILE();
   let step = 0;
-  const titles = ["Аккаунт", ...STEPS.map((s) => s.title)];
+  const REG = STEPS.slice(0, 2);  // аватар, о себе и фильтры — потом в профиле
+  const titles = ["Аккаунт", ...REG.map((s) => s.regTitle || s.title)];
   const draw = () => {
     view.innerHTML = `
     <div class="auth card wide">
@@ -194,12 +214,11 @@ PAGES.register = function () {
       <form id="reg">${step === 0 ? `
         <div class="row"><div class="field"><label for="r-email">${t("Почта")}</label><input id="r-email" type="email" required value="${esc(p.email || "")}"></div>
           <div class="field"><label for="r-pass">${t("Пароль")}</label><input id="r-pass" type="password" minlength="8" required value="${esc(p.password || "")}"><div class="hint">${t("минимум 8 символов")}</div></div></div>
-        <div class="row"><div class="field"><label for="r-name">${t("Имя")}</label><input id="r-name" type="text" minlength="2" maxlength="40" required value="${esc(p.name)}"></div>
-          <div class="field"><label for="r-origin">${t("Откуда ты")}</label><input id="r-origin" type="text" maxlength="60" value="${esc(p.origin)}" placeholder="${t("Ош, Нарын, Индия…")}"></div></div>
+        <div class="field"><label for="r-name">${t("Имя")}</label><input id="r-name" type="text" minlength="2" maxlength="40" required value="${esc(p.name)}"></div>
         <div class="row">${sel("r-gender", "Пол", [["м", "мужской"], ["ж", "женский"]], p.gender)}
           <div class="field"><label for="r-age">${t("Возраст")}</label><input id="r-age" type="number" min="16" max="60" required value="${p.age}"></div></div>
         <p class="notice green small"><i class='ti ti-lock' aria-hidden='true'></i> ${t("Пароль хранится только как хэш (scrypt). Пол и возраст — только для фильтров, которые ты сам включишь.")}</p>`
-        : STEPS[step - 1].html(p)}
+        : REG[step - 1].html(p, true)}
         <div class="wizard-nav">
           ${step ? `<button type="button" class="btn btn-ghost" id="back"><i class='ti ti-arrow-left' aria-hidden='true'></i> ${t("Назад")}</button>` : `<a href="#/login" class="muted small">${t("Уже есть аккаунт? Войти")}</a>`}
           <button class="btn">${step === titles.length - 1 ? `<i class='ti ti-users-group' aria-hidden='true'></i> ${t("Готово — в лобби")}` : t("Дальше")}</button>
@@ -207,19 +226,18 @@ PAGES.register = function () {
       </form>
     </div>`;
     wireForm(view);
-    if (step === 3) avatarBuilder(p.avatar);
     $("#back")?.addEventListener("click", () => { Object.assign(p, collectProfile(p)); step--; draw(); });
     $("#reg").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (step === 0) Object.assign(p, { email: $("#r-email").value.trim(), password: $("#r-pass").value, name: $("#r-name").value.trim(),
-        origin: $("#r-origin").value.trim(), gender: $("#r-gender").value, age: +$("#r-age").value });
+        gender: $("#r-gender").value, age: +$("#r-age").value });
       else Object.assign(p, collectProfile(p));
       if (step === 2 && !p.languages.length) return toast(t("Выберите хотя бы один язык"), true);
       if (step < titles.length - 1) { step++; draw(); return; }
       await act(async () => {
         await post("/api/auth/register", p);
         await loadMe();
-        toast(t("Добро пожаловать в koshuna!"));
+        toast(t("Добро пожаловать! Аватар и «о себе» можно настроить в профиле."));
         go("#/party");
       });
     });
@@ -243,7 +261,7 @@ function profileFacts(u) {
     <div>${u.languages.map((l) => `<span class="tag pro">${esc(tv(l))}</span>`).join("")}${u.interests.map((l) => `<span class="tag b-src">${esc(tv(l))}</span>`).join("")}</div>`;
 }
 function nameLine(u) {
-  return `${esc(u.name)}${u.verified ? ` <span class="verified" title="${t("Проверен модератором")}"><i class='ti ti-rosette-discount-check' aria-hidden='true'></i></span>` : ""}${u.zodiac ? ` <span title="${u.zodiac}">${ZODIAC[u.zodiac]}</span>` : ""}${u.is_demo ? ` <span class="badge b-src">${t("демо")}</span>` : ""}`;
+  return `${esc(u.name)}${u.verified ? ` <span class="verified" title="${t("Проверен модератором")}"><i class='ti ti-rosette-discount-check' aria-hidden='true'></i></span>` : ""}`;
 }
 
 // Telegram-уведомления: блок в профиле. Показываем, только если на сервере настроен бот.

@@ -10,7 +10,6 @@
   friends        — заявки в друзья
   messages       — все чаты: global, uni:<вуз>, party:<id>, dm:<a>:<b>
   reports        — жалобы на сообщения
-  events, event_going — ивенты и кто идёт
   listings       — объявления, опубликованные пользователями
   notifications  — уведомления (колокольчик на сайте); tg_links — привязка Telegram для уведомлений
 Где лежит база:
@@ -34,7 +33,7 @@ DB_PATH = Path(os.environ.get("KOSHUNA_DB", ROOT / "data" / "koshuna.db"))
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 PG = DATABASE_URL.startswith(("postgres://", "postgresql://"))
 # таблицы, у которых есть свой id (для них INSERT возвращает id новой строки)
-ID_TABLES = {"users", "parties", "party_invites", "friends", "messages", "events", "listings", "notifications"}
+ID_TABLES = {"users", "parties", "party_invites", "friends", "messages", "listings", "notifications", "posts"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -108,17 +107,6 @@ CREATE TABLE IF NOT EXISTS reports (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     PRIMARY KEY (message_id, user_id)
 );
-CREATE TABLE IF NOT EXISTS events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL,   -- uni / nearby / global
-    university TEXT, district TEXT, title TEXT NOT NULL, description TEXT DEFAULT '', category TEXT,
-    starts_at TEXT NOT NULL, place TEXT DEFAULT '', lat REAL, lon REAL, capacity INTEGER,
-    creator_id INTEGER REFERENCES users(id) ON DELETE CASCADE, created_at TEXT DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE IF NOT EXISTS event_going (
-    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    PRIMARY KEY (event_id, user_id)
-);
 CREATE TABLE IF NOT EXISTS notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -130,6 +118,14 @@ CREATE TABLE IF NOT EXISTS tg_links (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     code TEXT UNIQUE NOT NULL, chat_id TEXT                -- chat_id появляется, когда человек нажал Start у бота
 );
+CREATE TABLE IF NOT EXISTS posts (                       -- лента «Ищу соседей»: короткие запросы, живут 14 дней
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    party_id INTEGER REFERENCES parties(id) ON DELETE SET NULL,   -- запрос от имени пати («у нас свободно место»)
+    body TEXT NOT NULL, flag TEXT, flag_score REAL, hidden INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS posts_created ON posts(created_at);
 CREATE TABLE IF NOT EXISTS listings (
     id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     kind TEXT DEFAULT 'apartment', district TEXT, lat REAL NOT NULL, lon REAL NOT NULL,
@@ -231,6 +227,23 @@ def random_avatar(rng) -> str:
                        "bg": int(rng.integers(6))})
 
 
+# Колонки, добавленные после первого запуска: на уже существующей базе дописываем их через ALTER TABLE
+NEW_COLUMNS = {"listings": [("address", "TEXT DEFAULT ''"), ("max_people", "INTEGER"),
+                            ("utilities", "INTEGER DEFAULT 0"), ("deposit", "INTEGER DEFAULT 0")]}
+
+
+def _migrate(con):
+    for table, cols in NEW_COLUMNS.items():
+        if PG:
+            for name, typ in cols:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {name} {typ}")
+        else:
+            have = {r[1] for r in con.execute(f"PRAGMA table_info({table})").fetchall()}
+            for name, typ in cols:
+                if name not in have:
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {name} {typ}")
+
+
 def init(students_demo: pd.DataFrame):
     """Создаёт таблицы. Один раз загружает демо-профили и демо-пати, чтобы сайт не был пустым."""
     if not PG:
@@ -244,6 +257,7 @@ def init(students_demo: pd.DataFrame):
         else:
             con.executescript(SCHEMA)
             con.execute("BEGIN IMMEDIATE")  # блокируем базу: два процесса не начнут заполнять демо-данные одновременно
+        _migrate(con)
         if list(dict(_run(con, "SELECT COUNT(*) AS n FROM users WHERE is_demo = 1").fetchone()).values())[0]:
             return
         rng = np.random.default_rng(1)

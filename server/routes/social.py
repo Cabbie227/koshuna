@@ -1,8 +1,6 @@
-"""Друзья, чаты (общий, вуз, пати, личка), ИИ-фильтр сообщений, жалобы и модерация.
+"""Друзья, чаты (пати и личка), ИИ-фильтр сообщений, жалобы и модерация.
 
 Каналы чата — это просто строки:
-  global          — общий чат
-  uni:<вуз>       — чат своего университета
   party:<id>      — закрытый чат пати
   dm:<a>:<b>      — личка (a < b — id двух людей)
 Сообщения браузер забирает раз в пару секунд (polling): просто и надёжно для демо.
@@ -91,12 +89,6 @@ def dm_channel(a: int, b: int) -> str:
 
 def check_access(channel: str, user: dict, write=False):
     """Кто может читать и писать в канал."""
-    if channel == "global":
-        return
-    if channel.startswith("uni:"):
-        if channel[4:] != user["university"]:
-            raise HTTPException(403, "Это чат другого университета")
-        return
     if channel.startswith("party:"):
         p = party_of(user["id"])
         if not p or str(p["id"]) != channel[6:]:
@@ -141,8 +133,7 @@ def message_json(m: dict, user: dict) -> dict:
 @router.get("/chats")
 def my_chats(user=Depends(auth.current_user)):
     """Список моих чатов с последним сообщением."""
-    chans = [{"channel": "global", "kind": "global", "title": "global"},
-             {"channel": f"uni:{user['university']}", "kind": "uni", "title": user["university"]}]
+    chans = []
     p = party_of(user["id"])
     if p:
         chans.append({"channel": f"party:{p['id']}", "kind": "party", "title": p["name"]})
@@ -155,9 +146,10 @@ def my_chats(user=Depends(auth.current_user)):
             chans.append({"channel": d["channel"], "kind": "dm", "title": other["name"],
                           "user": public_user(other, user)})
     for c in chans:
-        last = db.q("SELECT m.body, m.created_at, m.id, u.name FROM messages m JOIN users u ON u.id = m.user_id "
-                    "WHERE channel = ? AND deleted = 0 AND (hidden = 0 OR m.user_id = ?) ORDER BY m.id DESC LIMIT 1",
-                    (c["channel"], user["id"]), one=True)  # скрытые ИИ-фильтром не светим даже в превью
+        last = db.q("SELECT m.body, m.created_at, m.id, m.hidden, m.user_id, u.name FROM messages m JOIN users u ON u.id = m.user_id "
+                    "WHERE channel = ? AND deleted = 0 ORDER BY m.id DESC LIMIT 1", (c["channel"],), one=True)
+        if last and last["hidden"] and last["user_id"] != user["id"]:
+            last["body"], last["hidden"] = "", True  # текст скрытого ИИ-фильтром сообщения не светим даже в превью
         c["last"] = last
     return {"items": chans}
 
@@ -201,7 +193,7 @@ def send(channel: str, body: MessageIn, user=Depends(auth.current_user)):
 
 
 def _notify_chat(channel: str, user: dict, hidden: bool):
-    """Уведомляем только о личке и чате пати (общий чат и чат вуза — слишком шумно). Скрытые фильтром — нет."""
+    """Уведомляем о личке и чате пати. Скрытые ИИ-фильтром сообщения — нет."""
     if hidden:
         return
     link = "#/chat/" + urllib.parse.quote(channel, safe="")

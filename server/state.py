@@ -1,6 +1,5 @@
 """Общее состояние сервера: ML-движок, база и помощники, которые нужны нескольким разделам API."""
 import json
-from datetime import datetime, timedelta
 
 import numpy as np
 import pandas as pd
@@ -23,6 +22,14 @@ def _load_user_listings():
 
 
 _load_user_listings()
+
+
+def drop_user_listings(uid: int):
+    """Объявления хозяина уходят вместе с ним (удалил аккаунт или истекла демо-песочница)."""
+    lids = {f"u{r['id']}" for r in db.q("SELECT id FROM listings WHERE owner_id = ?", (uid,))}
+    if lids:
+        db.ex("DELETE FROM listings WHERE owner_id = ?", (uid,))
+        engine.listings = engine.listings[~engine.listings.lid.isin(lids)].reset_index(drop=True)
 
 
 def listing_by_lid(lid: str):
@@ -51,6 +58,9 @@ def listing_json(r) -> dict:
         "risk_reasons": r["risk_reasons"], "broker_prob": round(float(r["broker_prob"]), 3),
         "is_broker": bool(r["is_broker_flag"]), "broker_reasons": r["broker_reasons"],
         "description": g("description") or "", "url": g("url"),
+        # только у объявлений, добавленных людьми на koshuna
+        "address": g("address") or "", "max_people": g("max_people"), "utilities": bool(g("utilities")),
+        "deposit": g("deposit"), "owner_id": g("owner_id"), "created_at": g("created_at"),
     }
 
 
@@ -103,37 +113,3 @@ def public_user(u: dict, viewer: dict | None = None, friends: set | None = None)
 
 def users_df(where="1=1", args=()) -> pd.DataFrame:
     return db.df(f"SELECT * FROM users WHERE {where}", args)
-
-
-# ---------- демо-ивенты и сообщения, чтобы разделы не были пустыми ----------
-def _seed_social():
-    if db.q("SELECT COUNT(*) AS n FROM events", one=True)["n"]:
-        return
-    demo = db.q("SELECT id, university, district FROM users WHERE is_demo = 1 LIMIT 40")
-    now = datetime.now().replace(minute=0, second=0, microsecond=0)
-    events = [
-        ("global", "Знакомство первокурсников koshuna", "Кофе, настолки, найдём соседей", "кофе", 2, "Кофейня в ЦУМе", 42.8766, 74.6143, 30),
-        ("uni", "Футбол 5×5 после пар", "Нужны ещё 4 человека", "футбол", 1, "Стадион Спартак", 42.8682, 74.6066, 10),
-        ("nearby", "Пробежка по Ботаническому саду", "Лёгкий темп, 5 км", "спорт", 3, "Ботанический сад", 42.8462, 74.5841, 15),
-        ("global", "Поход в Ала-Арчу", "Выезд в 8:00, берите воду", "походы", 5, "Площадь Ала-Тоо (сбор)", 42.8765, 74.6036, 20),
-        ("uni", "Учим анатомию вместе", "Готовимся к коллоквиуму", "медицина", 2, "Библиотека КГМА", 42.8420, 74.6075, 12),
-        ("nearby", "Настолки у Филармонии", "Мафия и Codenames", "игры", 4, "Антикафе у Филармонии", 42.8750, 74.5930, 12),
-        ("global", "International students meetup", "English speaking club", "музыка", 6, "Dubovy Park", 42.8780, 74.6110, 25),
-    ]
-    for i, (scope, title, desc, cat, days, place, lat, lon, cap) in enumerate(events):
-        creator = demo[i]
-        eid = db.ex("INSERT INTO events (scope, university, district, title, description, category, starts_at, place, "
-                    "lat, lon, capacity, creator_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (scope, creator["university"], creator["district"], title, desc, cat,
-                     (now + timedelta(days=days, hours=2)).isoformat(timespec="minutes"), place, lat, lon, cap,
-                     creator["id"]))
-        for d in demo[i + 1: i + 1 + (i % 4) + 2]:
-            db.ex("INSERT INTO event_going (event_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING", (eid, d["id"]))
-    for uid, text in [(demo[0]["id"], "Всем привет! Кто ищет соседей рядом с Джалом?"),
-                      (demo[1]["id"], "Hi! Anyone from India looking for a flat near КГМА?"),
-                      (demo[2]["id"], "Салам! Футбол в субботу кимдер барат?"),
-                      (demo[3]["id"], "Совет: никогда не переводите предоплату без просмотра квартиры")]:
-        db.ex("INSERT INTO messages (channel, user_id, body) VALUES ('global', ?, ?)", (uid, text))
-
-
-_seed_social()

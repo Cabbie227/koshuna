@@ -117,11 +117,19 @@ def listings_for_party(listings: pd.DataFrame, members: pd.DataFrame, unis: pd.D
     fit = per_person[:, None] <= budgets[None, :]
     crowd = np.maximum(0, n - df.rooms.values * per_room) / n  # доля «лишних» людей в комнатах
 
-    score = (35 * fit.mean(axis=1)
-             + 25 * (1 - np.clip(mins.mean(axis=1) / 60, 0, 1))
-             + 15 * (1 - np.clip((mins.max(axis=1) - mins.min(axis=1)) / 45, 0, 1))
-             + 10 * (df.verdict.values == "fair")
-             + 15 * (1 - np.clip(crowd * 2, 0, 1))
+    # запас по бюджету: насколько дешевле предела самого «бедного» участника (50% предела = максимум баллов)
+    headroom = np.clip((1 - per_person / budgets.min()) * 2, 0, 1)
+    space = np.clip(df.area.values / n / 20, 0, 1)                 # ~20 м² на человека — просторно
+    discount = np.clip((df.fair_price.values - df.price.values) / df.fair_price.values * 5, 0, 1)  # дешевле рынка
+    # 100 баллов = всем по карману (25) + запас (15) + близко (20) + всем одинаково близко (10)
+    #              + не тесно в комнатах (10) + просторно (10) + честная цена / ниже рынка (10); минус риски
+    score = (25 * fit.mean(axis=1)
+             + 15 * headroom
+             + 20 * (1 - np.clip(mins.mean(axis=1) / 45, 0, 1))
+             + 10 * (1 - np.clip((mins.max(axis=1) - mins.min(axis=1)) / 30, 0, 1))
+             + 10 * (1 - np.clip(crowd * 2, 0, 1))
+             + 10 * space
+             + 5 * (df.verdict.values == "fair") + 5 * discount
              - 15 * df.fraud_risk.values
              - 10 * df.broker_prob.values.clip(0, 1))
     order = np.argsort(-score)[:top]
@@ -134,6 +142,10 @@ def listings_for_party(listings: pd.DataFrame, members: pd.DataFrame, unis: pd.D
             "commute": {ids[j]: int(round(mins[i, j])) for j in range(n)},
             "commute_gap": int(round(mins[i].max() - mins[i].min())),
             "crowded": bool(crowd[i] > 0), "people_per_room": round(n / df.rooms.iloc[i], 1),
+            # для объяснения «чем хорош вариант»
+            "max_commute": int(round(mins[i].max())), "area_pp": int(round(df.area.iloc[i] / n)),
+            "headroom_pct": int(round((1 - per_person[i] / budgets.min()) * 100)),
+            "below_market_pct": int(round((1 - df.price.iloc[i] / df.fair_price.iloc[i]) * 100)),
         })
     return out
 

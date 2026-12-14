@@ -94,16 +94,9 @@ class MessageIn(BaseModel):
     attach_id: Optional[str] = Field(default=None, max_length=20)
 
 
-class EventIn(BaseModel):
-    scope: Literal["uni", "nearby", "global"]
-    title: str = Field(min_length=3, max_length=80)
-    description: str = Field(default="", max_length=500)
-    category: str = Field(default="", max_length=40)
-    starts_at: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
-    place: str = Field(min_length=2, max_length=100)
-    lat: Optional[float] = Field(default=None, ge=42.6, le=43.1)
-    lon: Optional[float] = Field(default=None, ge=74.3, le=74.9)
-    capacity: Optional[int] = Field(default=None, ge=2, le=500)
+class PostIn(BaseModel):
+    body: str = Field(min_length=10, max_length=400)
+    as_party: bool = False
 
 
 class ListingIn(BaseModel):
@@ -121,6 +114,11 @@ class ListingIn(BaseModel):
     contact: str = Field(default="", max_length=100)
     url: Optional[str] = Field(default=None, max_length=300)
     account_age_days: Optional[int] = Field(default=None, ge=0, le=10000)
+    # условия от хозяина (форма «Сдать жильё»)
+    address: str = Field(default="", max_length=150)
+    max_people: Optional[int] = Field(default=None, ge=1, le=10)
+    utilities: bool = False                       # коммуналка включена в цену
+    deposit: int = Field(default=0, ge=0, le=1_000_000)   # залог, 0 = без залога
 
     @field_validator("url")
     @classmethod

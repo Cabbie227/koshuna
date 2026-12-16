@@ -82,14 +82,47 @@ def out_of_fold_fair_price(listings: pd.DataFrame) -> np.ndarray:
     return out
 
 
+def check_on_real(listings: pd.DataFrame, folds=5) -> dict | None:
+    """Честная проверка на НАСТОЯЩИХ объявлениях (lalafo), которых модель не видела.
+
+    Модель учится на синтетике + 4/5 реальных, проверяется на оставшейся 1/5 (и так 5 раз).
+    Сравниваем с простым правилом «медианная цена за м² на реальном рынке × площадь».
+    Если правило точнее — на сайте для реальных объявлений используем правило (так честнее),
+    а модель включится, когда реальных объявлений станет больше.
+    """
+    real = listings[listings.source == "real"].reset_index(drop=True)
+    syn = listings[(listings.source != "real") & (listings.is_fraud == 0)]
+    if len(real) < 30:
+        return None
+    y = real.price.values
+    p_model, p_rule = np.zeros(len(real)), np.zeros(len(real))
+    for tr, te in KFold(folds, shuffle=True, random_state=0).split(real):
+        train_df = pd.concat([syn, real.iloc[tr]])
+        m = _make_pipeline().fit(train_df[FEATURES], np.log(train_df.price))
+        p_model[te] = np.exp(m.predict(real.iloc[te][FEATURES]))
+        p_rule[te] = (real.price / real.area).iloc[tr].median() * real.area.iloc[te]
+    mae = lambda p: float(np.mean(np.abs(p - y)))
+    mape = lambda p: float(np.mean(np.abs(p - y) / y))
+    res = {"n_real": int(len(real)), "mae_model_real": mae(p_model), "mae_rule_real": mae(p_rule),
+           "mape_model_real": mape(p_model), "mape_rule_real": mape(p_rule),
+           "market_m2": float((real.price / real.area).median())}
+    res["use_rule"] = res["mae_rule_real"] < res["mae_model_real"]
+    return res
+
+
+# Пороги, когда цена считается правилом: у правила ошибка больше, поэтому «дорого/дёшево» — только при сильном отклонении
+CHEAP_RULE, EXPENSIVE_RULE = 0.6, 1.4
+
+
 def predict_fair_price(model, listings: pd.DataFrame) -> np.ndarray:
     return np.exp(model.predict(listings[FEATURES]))
 
 
-def price_verdict(ratio: float) -> str:
+def price_verdict(ratio: float, rule: bool = False) -> str:
     """Код вердикта: cheap — подозрительно дёшево, over — завышена, fair — честная."""
-    if ratio < CHEAP:
+    lo, hi = (CHEAP_RULE, EXPENSIVE_RULE) if rule else (CHEAP, EXPENSIVE)
+    if ratio < lo:
         return "cheap"
-    if ratio > EXPENSIVE:
+    if ratio > hi:
         return "over"
     return "fair"

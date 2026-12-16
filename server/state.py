@@ -54,6 +54,7 @@ def listing_json(r) -> dict:
         "district": g("district"), "lat": g("lat"), "lon": g("lon"), "rooms": int(r["rooms"]), "area": float(r["area"]),
         "floor": g("floor"), "total_floors": g("total_floors"), "renovation": g("renovation"),
         "furnished": bool(g("furnished")), "price": int(r["price"]), "fair_price": int(r["fair_price"]),
+        "price_by_rule": bool(g("price_by_rule")),
         "verdict": r["verdict"], "fraud_risk": round(float(r["fraud_risk"]), 3), "risk_level": r["risk_level"],
         "risk_reasons": r["risk_reasons"], "broker_prob": round(float(r["broker_prob"]), 3),
         "is_broker": bool(r["is_broker_flag"]), "broker_reasons": r["broker_reasons"],

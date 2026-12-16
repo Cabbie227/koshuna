@@ -184,3 +184,11 @@ def explain_broker(row: pd.Series) -> list:
     if row.price_ratio > 1.08:
         out.append({"code": "markup", "value": round(100 * (row.price_ratio - 1))})
     return out
+
+
+def score_on(y: np.ndarray, pred: pd.DataFrame) -> dict:
+    """Метрики на реальных метках: сколько посредников нашли и сколько раз ошиблись."""
+    flag = pred.is_broker_flag.values.astype(bool)
+    return {"precision": float(precision_score(y, flag, zero_division=0)), "recall": float(recall_score(y, flag)),
+            "roc_auc": float(roc_auc_score(y, pred.broker_prob.values)), "n": int(len(y)), "n_broker": int(y.sum()),
+            "found": int((flag & (y == 1)).sum()), "false_alarms": int((flag & (y == 0)).sum())}

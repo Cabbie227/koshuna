@@ -1,58 +1,77 @@
 {
   "price": {
-    "mae_model": 3188.4559673098565,
-    "mae_baseline_district_mean": 10006.858328549846,
-    "mae_baseline_district_m2": 5794.810091880218,
-    "mape_model": 0.12431233886603682,
-    "n_train": 1326,
-    "n_test": 332
+    "mae_model": 8439.37736425477,
+    "mae_baseline_district_mean": 26592.46025301632,
+    "mae_baseline_district_m2": 16307.440403109547,
+    "mape_model": 0.1281870772361978,
+    "n_train": 1385,
+    "n_test": 347,
+    "real": {
+      "n_real": 74,
+      "mae_model_real": 20541.97752060047,
+      "mae_rule_real": 14731.756756756757,
+      "mape_model_real": 0.5047249905822156,
+      "mape_rule_real": 0.3697968688415745,
+      "market_m2": 1000.0,
+      "use_rule": true
+    },
+    "synthetic_calibration": 2.62
   },
   "fraud": {
     "rules_only": {
       "precision": 1.0,
-      "recall": 0.4418604651162791
+      "recall": 0.46511627906976744
     },
     "model_only": {
-      "precision": 0.8478260869565217,
-      "recall": 0.9069767441860465
+      "precision": 0.851063829787234,
+      "recall": 0.9302325581395349
     },
     "model_plus_rules": {
-      "precision": 0.8478260869565217,
-      "recall": 0.9069767441860465
+      "precision": 0.851063829787234,
+      "recall": 0.9302325581395349
     },
-    "roc_auc": 0.9910158626175658,
+    "roc_auc": 0.9885358663609565,
     "n_test": 540,
     "n_fraud_test": 43,
     "weights": {
-      "price_ratio": -2.93,
-      "n_suspicious_words": 1.77,
-      "has_prepay": -0.15,
-      "only_whatsapp": 0.41,
-      "log_account_age": -1.1,
-      "dup_photos": 2.13
+      "price_ratio": -3.04,
+      "n_suspicious_words": 1.71,
+      "has_prepay": -0.17,
+      "only_whatsapp": 0.43,
+      "log_account_age": -0.95,
+      "dup_photos": 2.02
     }
   },
   "broker": {
     "rules_only": {
       "precision": 1.0,
-      "recall": 0.828125
+      "recall": 0.8382352941176471
     },
     "model_only": {
-      "precision": 0.9836065573770492,
-      "recall": 0.9375
+      "precision": 0.9850746268656716,
+      "recall": 0.9705882352941176
     },
     "model_plus_rules": {
-      "precision": 0.9836065573770492,
-      "recall": 0.9375
+      "precision": 0.9850746268656716,
+      "recall": 0.9705882352941176
     },
-    "roc_auc": 0.9857865021008404,
-    "n_test": 540,
-    "n_broker_test": 64,
+    "roc_auc": 0.9971846172277465,
+    "n_test": 559,
+    "n_broker_test": 68,
     "weights": {
-      "price_ratio": 1.73,
-      "n_broker_words": 2.78,
-      "contact_dup": 1.65,
-      "has_commission": 0.72
+      "price_ratio": 0.87,
+      "n_broker_words": 4.11,
+      "contact_dup": 0.99,
+      "has_commission": 0.4
+    },
+    "real": {
+      "precision": 0.7333333333333333,
+      "recall": 0.7333333333333333,
+      "roc_auc": 0.9361702127659575,
+      "n": 62,
+      "n_broker": 15,
+      "found": 11,
+      "false_alarms": 4
     }
   },
   "matching": {
@@ -116,9 +135,11 @@
   },
   "party": {
     "n_parties": 150,
-    "fits_all_ours": 0.9666666666666667,
-    "fits_all_baseline": 1.0,
-    "max_commute_ours": 17.0,
-    "max_commute_baseline": 23.352780924755976
+    "fits_all_ours": 0.72,
+    "fits_all_baseline": 0.6466666666666666,
+    "max_commute_ours": 22.0,
+    "max_commute_baseline": 21.265831647024132,
+    "good_ours": 0.6933333333333334,
+    "good_baseline": 0.5266666666666666
   }
 }

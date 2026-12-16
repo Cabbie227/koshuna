@@ -22,7 +22,7 @@ def _members_df(pid: int) -> pd.DataFrame:
 def _my_party(user) -> dict:
     p = party_of(user["id"])
     if not p:
-        raise HTTPException(404, "Вы пока не в пати")
+        raise HTTPException(404, "Сначала создай пати или вступи в неё — это во вкладке «Пати»")
     return p
 
 

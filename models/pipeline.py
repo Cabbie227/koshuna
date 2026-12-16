@@ -68,11 +68,11 @@ class Engine:
         # 1) Цена. У реальных объявлений метка мошенничества обычно неизвестна — считаем честными.
         for_price = listings.assign(is_fraud=listings.is_fraud.fillna(0))
         self.price_model, price_metrics = price_model.train(for_price)
-        real = for_price[for_price.source == "real"]
-        if len(real) >= 10:  # отдельная проверка на реальных данных
-            pred = price_model.predict_fair_price(self.price_model, real)
-            price_metrics["mae_real_in_sample"] = float(np.mean(np.abs(pred - real.price)))
-            price_metrics["n_real"] = int(len(real))
+        real_check = price_model.check_on_real(for_price)  # проверка на настоящих объявлениях lalafo
+        if real_check:
+            price_metrics["real"] = real_check
+        # если на реальном рынке простое правило точнее модели — честнее показывать правило
+        self.market_m2 = real_check["market_m2"] if real_check and real_check["use_rule"] else None
 
         # 2) Мошенники: учимся только там, где метка известна; цену берём out-of-fold (без утечки)
         fair_oof = price_model.out_of_fold_fair_price(for_price)
@@ -83,8 +83,18 @@ class Engine:
 
         # 3б) Посредники: та же логика, метки is_broker (у реальных — если команда разметила)
         lb = listings.is_broker.notna().values
-        self.broker_model, broker_metrics = fraud_model.train_broker(listings[lb].reset_index(drop=True), fair_oof[lb])
         self.contact_counts = fraud_model.count_contacts(listings)
+        is_real = (listings.source == "real").values
+        if (lb & is_real).sum() >= 20:
+            # честная проверка: учим только на синтетике, проверяем на реальных метках «агентство / собственник»
+            m_syn, _ = fraud_model.train_broker(listings[lb & ~is_real].reset_index(drop=True), fair_oof[lb & ~is_real])
+            rl = listings[lb & is_real].reset_index(drop=True)
+            pred = fraud_model.predict_broker(m_syn, fraud_model.broker_features(rl, fair_oof[lb & is_real],
+                                                                                 self.contact_counts))
+            real_broker = fraud_model.score_on(rl.is_broker.astype(int).values, pred)
+        self.broker_model, broker_metrics = fraud_model.train_broker(listings[lb].reset_index(drop=True), fair_oof[lb])
+        if (lb & is_real).sum() >= 20:
+            broker_metrics["real"] = real_broker
 
         # 4) Фильтр чата: синтетика + реальные размеченные сообщения, если команда их собрала
         msgs = [pd.read_csv(DATA / "messages.csv")]
@@ -97,7 +107,7 @@ class Engine:
         self.match_model, match_metrics = matching.train(self.students, pairs)
 
         self.listings = self.score(listings)
-        party_metrics = party.evaluate(self.listings, self.students, self.unis)
+        party_metrics = party.evaluate(self.visible(), self.students, self.unis)  # на тех объявлениях, что видят люди
         price_metrics["synthetic_calibration"] = calibration
         self.metrics = {"price": price_metrics, "fraud": fraud_metrics, "broker": broker_metrics,
                         "matching": match_metrics, "chat": chat_metrics, "party": party_metrics}
@@ -128,9 +138,13 @@ class Engine:
     def score(self, df: pd.DataFrame) -> pd.DataFrame:
         """Добавляет честную цену, вердикт, риск мошенничества и причины."""
         fair = price_model.predict_fair_price(self.price_model, df)
+        rule = np.zeros(len(df), dtype=bool)
+        if self.market_m2:  # реальный рынок: цена за м² по реальным объявлениям × площадь
+            rule = (df.source.fillna("user") != "synthetic").values if "source" in df else np.ones(len(df), bool)
+            fair = np.where(rule, self.market_m2 * df.area.values, fair)
         feats = fraud_model.build_features(df, fair, self.photo_counts)
-        out = df.assign(fair_price=np.round(fair, -2), price_ratio=feats.price_ratio.values)
-        out["verdict"] = out.price_ratio.apply(price_model.price_verdict)
+        out = df.assign(fair_price=np.round(fair, -2), price_ratio=feats.price_ratio.values, price_by_rule=rule)
+        out["verdict"] = [price_model.price_verdict(r, b) for r, b in zip(out.price_ratio, rule)]
         out = out.join(fraud_model.predict_risk(self.fraud_model, feats))
         out["risk_reasons"] = [fraud_model.explain(r) for _, r in feats.iterrows()]
         bf = fraud_model.broker_features(df, fair, self.contact_counts)

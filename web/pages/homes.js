@@ -13,6 +13,7 @@ PAGES.homes = function () {
   const f = HF;
   f.university = f.university && unis().includes(f.university) ? f.university : S.me?.university || unis()[0];
   view.innerHTML = homesHead("homes") + `
+  <div id="party-hint"></div>
   <div class="card filters">
     ${sel("h-uni", "Университет", unis().map((u) => [u, u]), f.university)}
     ${rng("h-budget", "Бюджет на человека", 4000, 50000, 500, f.budget, "som")}
@@ -67,6 +68,18 @@ PAGES.homes = function () {
     $$("#list [data-owner]").forEach((b) => b.addEventListener("click", () => writeOwner(+b.dataset.owner, b.dataset.lid)));
     $$("#list [data-share]").forEach((b) => b.addEventListener("click", () => S.me ? shareTo("listing", b.dataset.share) : go("#/login")));
   };
+  // если человек в пати — подсказываем, что подбор «на всех сразу» живёт в «Жильё для пати»
+  if (S.me) api("/api/party").then(({ party }) => {
+    S.myParty = party || null;
+    const box = $("#party-hint");
+    if (!box) return;
+    box.innerHTML = party ? `<div class="next-step slim"><div class="ns-icon"><i class='ti ti-users-group' aria-hidden='true'></i></div>
+      <div class="grow"><b>${t("Ищешь квартиру для пати «{x}»?", { x: esc(party.name) })}</b><div class="muted small">${t("В «Жильё для пати» ИИ подбирает сразу под бюджет и дорогу до вуза каждого. Здесь — поиск для себя.")}</div></div>
+      <a class="btn" href="#/party/homes">${t("Жильё для пати")}</a></div>`
+      : `<div class="next-step slim"><div class="ns-icon"><i class='ti ti-users-plus' aria-hidden='true'></i></div>
+      <div class="grow"><b>${t("Вдвоём или вчетвером дешевле")}</b><div class="muted small">${t("Собери пати — ИИ подберёт квартиру сразу под всех.")}</div></div>
+      <a class="btn" href="#/party">${t("Собрать пати")}</a></div>`;
+  }).catch(() => {});
   const focus = (lid, fromList) => {
     $$(".listing.active").forEach((x) => x.classList.remove("active"));
     const card = $(`.listing[data-lid="${lid}"]`);
@@ -98,10 +111,10 @@ function homeListing(it) {
     <div class="small muted">${HF.people > 1 ? t("по {x} на человека", { x: som(it.per_person) }) + ", " : ""}${t("рынок ~{x}", { x: som(it.fair_price) })}</div>
     ${listingTerms({ ...it, address: "" })}
     ${listingBadges(it)}
-    <div class="actions-row"><button class="btn btn-small" data-add="${it.lid}"><i class='ti ti-plus' aria-hidden='true'></i> ${t("В пати")}</button>
+    <div class="actions-row"><button class="btn btn-small" data-add="${it.lid}"><i class='ti ti-plus' aria-hidden='true'></i> ${t("Предложить пати")}</button>
       ${it.owner_id && it.owner_id !== S.me?.id ? `<button class="btn btn-small btn-ghost" data-owner="${it.owner_id}" data-lid="${it.lid}"><i class='ti ti-message-circle' aria-hidden='true'></i> ${t("Написать хозяину")}</button>` : ""}
       ${it.url ? `<a class="btn btn-small btn-ghost" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${t(/lalafo\.kg/.test(it.url) ? "Открыть на lalafo" : "Открыть")} <i class='ti ti-external-link' aria-hidden='true'></i></a>` : ""}
-      <button class="btn btn-small btn-quiet" data-share="${it.lid}"><i class='ti ti-send' aria-hidden='true'></i> ${t("Отправить")}</button></div>
+      <button class="btn btn-small btn-quiet" data-share="${it.lid}"><i class='ti ti-send' aria-hidden='true'></i> ${t("Отправить в чат")}</button></div>
   </article>`;
 }
 
@@ -145,8 +158,9 @@ function checkResult(r) {
   $("#cres").innerHTML = `<div class="card">
     <div class="muted small">${esc(r.district)}</div>
     <div class="row" style="margin-top:8px"><div><div class="muted small">${t("Цена")}</div><div class="result-big">${som(r.price)}</div></div>
-      <div><div class="muted small">${t("Честная цена (ИИ)")}</div><div class="result-big" style="color:var(--green)">${som(r.fair_price)}</div></div></div>
-    <div class="meter"><i style="left:${pos}%"></i></div>
+      <div><div class="muted small">${t(r.price_by_rule ? "Рыночная цена" : "Честная цена (ИИ)")}</div><div class="result-big" style="color:var(--green)">${som(r.fair_price)}</div></div></div>
+    ${r.price_by_rule ? `<p class="muted small">${t("Медианная цена за м² по реальным объявлениям Бишкека × площадь. На реальных данных это правило пока точнее модели — модель включится, когда объявлений станет больше.")}</p>` : ""}
+    <div class="meter" style="${r.price_by_rule ? "background:linear-gradient(90deg, var(--felt) 0 20%, var(--steppe) 20% 98%, var(--ochre) 98%)" : ""}"><i style="left:${pos}%"></i></div>
     <div class="meter-legend"><span>${t("подозрительно дёшево")}</span><span>${t("норма")}</span><span>${t("дорого")}</span></div>
     <hr>
     <div class="muted small">${t("Риск мошенничества")}</div><div class="result-big" style="color:${col}">${pct(r.fraud_risk)}</div>

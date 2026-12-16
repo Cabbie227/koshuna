@@ -86,8 +86,9 @@ def check_listing(item: ListingIn):
     """Проверить любое объявление: честная цена, риск мошенничества, посредник. Ничего не сохраняем."""
     s = engine.score_one(item.model_dump())
     keys = ["district", "fair_price", "price_ratio", "verdict", "fraud_risk", "risk_level", "risk_reasons",
-            "broker_prob", "broker_reasons"]
+            "broker_prob", "broker_reasons", "price_by_rule"]
     out = {k: (float(s[k]) if isinstance(s[k], (np.floating, float)) else s[k]) for k in keys}
+    out["price_by_rule"] = bool(out["price_by_rule"])
     return out | {"price": item.price, "is_broker": bool(s["is_broker_flag"])}
 
 

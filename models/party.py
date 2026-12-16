@@ -95,6 +95,11 @@ def suggest(model, members: pd.DataFrame, candidates: pd.DataFrame, k=5) -> pd.D
     return out.sort_values("new_score", ascending=False).head(k)
 
 
+GOOD_MIN = 30  # «нормальная» дорога до вуза, минут
+# Веса баллов подбора (подобраны по метрике evaluate ниже). near_max — дорога самого дальнего: никто не должен ездить час.
+WEIGHTS = dict(fit=25, headroom=10, near=10, near_max=15, fair_split=10, rooms=10, space=5, price=10, fraud=15, broker=10, good=30)
+
+
 def listings_for_party(listings: pd.DataFrame, members: pd.DataFrame, unis: pd.DataFrame, top=30) -> list[dict]:
     """Ранжирует объявления под всю пати и объясняет оценку."""
     n = len(members)
@@ -123,15 +128,18 @@ def listings_for_party(listings: pd.DataFrame, members: pd.DataFrame, unis: pd.D
     discount = np.clip((df.fair_price.values - df.price.values) / df.fair_price.values * 5, 0, 1)  # дешевле рынка
     # 100 баллов = всем по карману (25) + запас (15) + близко (20) + всем одинаково близко (10)
     #              + не тесно в комнатах (10) + просторно (10) + честная цена / ниже рынка (10); минус риски
-    score = (25 * fit.mean(axis=1)
-             + 15 * headroom
-             + 20 * (1 - np.clip(mins.mean(axis=1) / 45, 0, 1))
-             + 10 * (1 - np.clip((mins.max(axis=1) - mins.min(axis=1)) / 30, 0, 1))
-             + 10 * (1 - np.clip(crowd * 2, 0, 1))
-             + 10 * space
-             + 5 * (df.verdict.values == "fair") + 5 * discount
-             - 15 * df.fraud_risk.values
-             - 10 * df.broker_prob.values.clip(0, 1))
+    W = WEIGHTS
+    score = (W["fit"] * fit.mean(axis=1)
+             + W["headroom"] * headroom
+             + W["near"] * (1 - np.clip(mins.mean(axis=1) / 45, 0, 1))
+             + W["near_max"] * (1 - np.clip(mins.max(axis=1) / 45, 0, 1))
+             + W["fair_split"] * (1 - np.clip((mins.max(axis=1) - mins.min(axis=1)) / 30, 0, 1))
+             + W["rooms"] * (1 - np.clip(crowd * 2, 0, 1))
+             + W["space"] * space
+             + W["price"] * ((df.verdict.values == "fair") + discount) / 2
+             + W["good"] * (fit.all(axis=1) & (mins.max(axis=1) <= GOOD_MIN))  # главное: всем по карману и никто не едет > 30 мин
+             - W["fraud"] * df.fraud_risk.values
+             - W["broker"] * df.broker_prob.values.clip(0, 1))
     order = np.argsort(-score)[:top]
     ids = members.id.tolist()
     out = []
@@ -185,4 +193,7 @@ def evaluate(listings: pd.DataFrame, students: pd.DataFrame, unis: pd.DataFrame,
     o, bb = np.array(ours, dtype=float), np.array(base, dtype=float)
     return {"n_parties": int(len(o)),
             "fits_all_ours": float(o[:, 0].mean()), "fits_all_baseline": float(bb[:, 0].mean()),
-            "max_commute_ours": float(np.median(o[:, 1])), "max_commute_baseline": float(np.median(bb[:, 1]))}
+            "max_commute_ours": float(np.median(o[:, 1])), "max_commute_baseline": float(np.median(bb[:, 1])),
+            # главная метрика: всем по карману И никто не едет дольше 30 минут
+            "good_ours": float(((o[:, 0] == 1) & (o[:, 1] <= GOOD_MIN)).mean()),
+            "good_baseline": float(((bb[:, 0] == 1) & (bb[:, 1] <= GOOD_MIN)).mean())}

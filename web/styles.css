@@ -668,3 +668,37 @@ table.t th { color: var(--muted); font-weight: 600; }
   .story-head { flex-direction: column; }
   .rating-big { text-align: left; }
 }
+
+/* «Как работает ИИ»: откуда цифры */
+.data-tag { display: inline-block; font-size: .72rem; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+  background: var(--line); color: var(--muted); margin: 0 0 6px; }
+.data-tag.real { background: var(--green-l, #E3F2EC); color: var(--green); }
+.real-check { border: 2px solid var(--green); }
+.real-check .grid-3 { margin-top: 10px; }
+
+/* лобби: «Что дальше» и действия наверху */
+.next-step { display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-radius: 18px; margin-bottom: 14px;
+  background: var(--ochre-l); border: 2px solid var(--ochre); }
+.next-step b { display: block; font-size: 1.05rem; color: var(--ink); }
+.next-step .ns-icon { width: 48px; height: 48px; flex: none; border-radius: 50%; display: grid; place-items: center;
+  background: var(--ochre); color: #14213D; font-size: 1.5rem; }
+.next-step .ns-label { font-size: .75rem; font-weight: 700; color: var(--ochre-d); }
+.lobby-actions.top { margin: 0 0 18px; }
+.count-pill { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
+  background: var(--red); color: #fff; font-size: .75rem; vertical-align: middle; }
+.leave-row { display: flex; justify-content: center; margin: 22px 0 8px; }
+@media (max-width: 640px) {
+  .next-step { flex-wrap: wrap; }
+  .next-step .btn { width: 100%; justify-content: center; }
+  .lobby-actions.top { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .lobby-actions.top .btn { justify-content: center; padding-left: 8px; padding-right: 8px; }
+}
+.next-step.slim { background: var(--sheet); border-width: 1px; padding: 14px 18px; }
+.next-step.slim .ns-icon { width: 40px; height: 40px; font-size: 1.2rem; }
+.how-steps { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 10px 0 0; counter-reset: st; }
+.how-steps li { counter-increment: st; position: relative; font-size: .85rem; line-height: 1.3; color: var(--muted);
+  background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; padding: 7px 12px 7px 36px; }
+.how-steps li::before { content: counter(st); position: absolute; left: 7px; top: 6px; width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--ochre); color: #14213D; font-weight: 700; font-size: .75rem; }
+.how-steps b { color: var(--ink); }
+@media (max-width: 640px) { .split .sticky #map.map { height: 240px; min-height: 240px; } }

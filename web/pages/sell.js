@@ -142,7 +142,8 @@ function aiHint(r, b) {
     <h3><i class='ti ti-sparkles' aria-hidden='true'></i> ${t("Подсказка ИИ")}</h3>
     <div class="muted small">${esc(r.district)}</div>
     <div class="row" style="margin-top:8px"><div><div class="muted small">${t("Ваша цена")}</div><div class="result-big">${som(b.price)}</div></div>
-      <div><div class="muted small">${t("Честная цена (ИИ)")}</div><div class="result-big" style="color:var(--green)">${som(r.fair_price)}</div></div></div>
+      <div><div class="muted small">${t(r.price_by_rule ? "Рыночная цена" : "Честная цена (ИИ)")}</div><div class="result-big" style="color:var(--green)">${som(r.fair_price)}</div></div></div>
+    ${r.price_by_rule ? `<p class="muted small">${t("Медианная цена за м² по реальным объявлениям Бишкека × площадь. На реальных данных это правило пока точнее модели — модель включится, когда объявлений станет больше.")}</p>` : ""}
     <p>${priceLine}</p>
     ${b.max_people > 1 ? `<p class="muted small">${t("На человека выйдет {x} при {n} жильцах.", { x: som(Math.round(b.price / b.max_people)), n: b.max_people })}</p>` : ""}
     ${r.risk_reasons.length ? `<p class="notice small">${t("ИИ насторожится")}: ${esc(reasons(r.risk_reasons, LBL.risk))}</p>` : ""}

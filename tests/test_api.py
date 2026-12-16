@@ -382,3 +382,19 @@ def test_demo_profiles_respond():
     assert sum("демо-профиль" in m["body"] for m in msgs) == 1          # автоответ один, без спама
     c.post("/api/parties", json={"name": "Жюри", "size_max": 3})
     assert c.post("/api/party/invite", json={"user_id": demo["id"]}).json()["status"] == "joined"
+
+
+def test_ai_checked_on_real_data():
+    """ИИ проверяется на настоящих объявлениях: цена — моделью или правилом (что точнее), посредники — на метках lalafo."""
+    c = register("Проверка", "metrics@test.kg")
+    m = c.get("/api/metrics").json()
+    real = m["price"]["real"]
+    assert real["n_real"] >= 30 and real["use_rule"] == (real["mae_rule_real"] < real["mae_model_real"])
+    assert m["broker"]["real"]["n_broker"] > 0 and 0 <= m["broker"]["real"]["recall"] <= 1
+    assert 0 <= m["party"]["good_ours"] <= 1 and "good_baseline" in m["party"]
+    lst = c.get("/api/listings", params={"university": UNI, "budget": 200000, "radius": 50, "limit": 5}).json()["items"]
+    assert lst and all(x["price_by_rule"] == real["use_rule"] for x in lst if x["source"] == "real")
+    flat = dict(lat=42.8746, lon=74.6033, rooms=2, area=50, floor=3, total_floors=9, renovation="косметический",
+                furnished=True, price=50000)
+    r = c.post("/api/check", json=flat).json()
+    assert r["price_by_rule"] == real["use_rule"] and r["fair_price"] > 0

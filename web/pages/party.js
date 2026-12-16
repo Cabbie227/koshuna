@@ -31,7 +31,19 @@ PAGES.party = async function (sub) {
     note: `${LBL.transportIcon[m.transport] || ""} ${som(m.budget)}` });
   const pairs = [...(compat.pairs || [])].sort((x, y) => y.p - x.p);
   const pairColor = (q) => q === pairs[pairs.length - 1] && pairs.length > 1 || q.p < 0.45 ? "var(--red)" : q.p >= 0.7 ? "var(--green)" : "#C08425";
+  const next = nextStep(p, members, requests, iAmLeader);
   view.innerHTML = `
+  <div class="next-step">
+    <div class="ns-icon">${ic(next.icon)}</div>
+    <div class="grow"><div class="ns-label">${t("Что дальше")}</div><b>${next.text}</b>${next.hint ? `<div class="muted small">${next.hint}</div>` : ""}</div>
+    ${next.btn ? `<a class="btn" href="${next.href}" ${next.id ? `id="${next.id}"` : ""}>${next.btn}</a>` : ""}
+  </div>
+  <div class="actions-row lobby-actions top">
+    <a class="btn btn-ghost" href="#/party/homes">${ic("home")} ${t("Жильё для пати")}</a>
+    <a class="btn btn-ghost" href="#/chat/${encodeURIComponent("party:" + p.id)}">${ic("message-circle")} ${t("Чат пати")}</a>
+    <button class="btn btn-ghost" id="suggest-btn">${ic("sparkles")} ${t("Кого позвать")}</button>
+    ${iAmLeader ? `<button class="btn btn-ghost" id="edit-party">${ic("settings")} ${t("Настройки")}</button>` : ""}
+  </div>
   <div class="lobby">
     <section class="lobby-intro">
       <h1 class="party-name">${esc(p.name)}</h1>
@@ -58,16 +70,9 @@ PAGES.party = async function (sub) {
   </div>
   ${mountains("lobby-mtn")}
   ${stageBlock(p, members, iAmLeader)}
-  <div class="actions-row lobby-actions">
-    <a class="btn" href="#/party/homes">${ic("home")} ${t("Жильё для пати")}</a>
-    <a class="btn btn-ghost" href="#/chat/${encodeURIComponent("party:" + p.id)}">${ic("message-circle")} ${t("Чат пати")}</a>
-    <button class="btn btn-ghost" id="suggest-btn">${ic("sparkles")} ${t("Кого позвать")}</button>
-    ${iAmLeader ? `<button class="btn btn-ghost" id="edit-party">${ic("settings")} ${t("Настройки")}</button>` : ""}
-    <button class="btn btn-danger" id="leave">${t("Выйти из пати")}</button>
-  </div>
   ${p.chosen_lid ? `<div class="notice green">${ic("home")} ${t("Пати выбрала квартиру")}: <a href="#/party/homes">${t("смотреть")}</a></div>` : ""}
   <div class="grid-2 section">
-    <div class="card"><h3>${t("Заявки в пати")}</h3>${requests.length ? requests.map((r) => `
+    <div class="card" id="requests"><h3>${t("Заявки в пати")}${requests.length ? ` <span class="count-pill">${requests.length}</span>` : ""}</h3>${requests.length ? requests.map((r) => `
       <div class="req">${avatarSVG(r.user.avatar, { size: 40 })}<div class="grow"><a href="#/u/${r.user.id}"><b>${esc(r.user.name)}</b></a><div class="muted small">${esc(r.user.university)}</div></div>
         ${iAmLeader ? `<button class="btn btn-small" data-ans="${r.id}/accept">${t("Принять")}</button><button class="btn btn-small btn-ghost" data-ans="${r.id}/decline">${t("Отклонить")}</button>` : `<span class="muted small">${t("решает лидер")}</span>`}</div>`).join("")
       : `<p class="muted small">${t("Пока никто не просился.")} ${p.is_open ? "" : t("Пати закрытая — в неё попадают только по приглашению.")}</p>`}
@@ -75,7 +80,8 @@ PAGES.party = async function (sub) {
     </div>
     <div class="card" id="suggest-box"><h3><i class='ti ti-sparkles' aria-hidden='true'></i> ${t("Кого позвать")}</h3><p class="muted small">${t("ИИ перебирает людей без пати и считает, как изменится совместимость всей пати, если человек вступит.")}</p>
       <button class="btn btn-small" id="suggest-btn2">${t("Подобрать")}</button></div>
-  </div>`;
+  </div>
+  <div class="leave-row"><button class="btn btn-quiet" id="leave">${ic("door-exit")} ${t("Выйти из пати")}</button></div>`;
 
   runTunduk(view);
   wireStage(view, p);
@@ -87,14 +93,18 @@ PAGES.party = async function (sub) {
       ${s.items.map((u) => `<div class="req">${avatarSVG(u.avatar, { size: 40 })}<div class="grow"><a href="#/u/${u.id}"><b>${nameLine(u)}</b></a>
         <div class="muted small">${esc(u.university)} · ${som(u.budget)}</div></div>
         <div class="delta" style="color:${compatColor(u.new_score)}">${pct(u.new_score)}${s.base != null ? `<small>${u.delta >= 0 ? "+" : ""}${Math.round(u.delta * 100)}</small>` : ""}</div>
-        <button class="btn btn-small" data-invite="${u.id}" ${u.is_demo ? `disabled title="${t("демо-профиль")}"` : ""}>${t("Позвать")}</button></div>`).join("")}`;
+        <button class="btn btn-small" data-invite="${u.id}">${t("Позвать")}</button></div>`).join("")}`;
     $$("[data-invite]", box).forEach((b) => b.addEventListener("click", () => invite(+b.dataset.invite)));
   };
   const invite = async (uid) => {
     const r = await act(() => post("/api/party/invite", { user_id: uid }));
     if (r) { toast(r.status === "joined" ? t("Человек вступил в пати") : t("Приглашение отправлено")); router(); }
   };
-  $("#suggest-btn").addEventListener("click", () => { loadSuggest(); $("#suggest-box").scrollIntoView({ behavior: "smooth" }); });
+  const openSuggest = (e) => { e?.preventDefault(); loadSuggest(); $("#suggest-box").scrollIntoView({ behavior: "smooth" }); };
+  $("#suggest-btn").addEventListener("click", openSuggest);
+  $("#ns-suggest")?.addEventListener("click", openSuggest);
+  $("#ns-requests")?.addEventListener("click", (e) => { e.preventDefault(); $("#requests").scrollIntoView({ behavior: "smooth", block: "center" }); });
+  $("#ns-stage")?.addEventListener("click", (e) => { e.preventDefault(); $(".stage-block")?.scrollIntoView({ behavior: "smooth", block: "center" }); });
   $("#suggest-btn2").addEventListener("click", loadSuggest);
   $$("[data-invite-slot]").forEach((b) => b.addEventListener("click", () => { loadSuggest(); $("#suggest-box").scrollIntoView({ behavior: "smooth" }); }));
   $$("[data-ans]").forEach((b) => b.addEventListener("click", async () => {
@@ -106,6 +116,31 @@ PAGES.party = async function (sub) {
   });
   $("#edit-party")?.addEventListener("click", () => partyForm(p, members));
 };
+
+// «Что дальше»: одна понятная подсказка и одна кнопка — в зависимости от того, где сейчас пати
+function nextStep(p, members, requests, iAmLeader) {
+  const free = p.size_max - members.length;
+  const stage = p.stage || "people";
+  if (requests.length && iAmLeader)
+    return { icon: "user-plus", text: t("{x} хочет в пати — прими или отклони заявку", { x: esc(requests[0].user.name) }),
+      hint: t("Сначала посмотри профиль и совместимость."), btn: t("К заявкам"), href: "#/party", id: "ns-requests" };
+  if (stage === "living") {
+    const d = p.days_together || 0;
+    return { icon: "home-heart", text: t("Вы живёте вместе {x}", { x: daysWord(d) }),
+      hint: d >= 14 ? t("Оставьте друг другу отзывы — они помогут следующим соседям.") : t("Через 2 недели можно будет оставить отзывы соседям."),
+      btn: d >= 14 ? t("К отзывам") : "", href: "#/party", id: "ns-stage" };
+  }
+  if (p.chosen_lid)
+    return { icon: "trophy", text: t("Квартира выбрана"), hint: iAmLeader ? t("Когда заедете — нажми «Живём вместе» и укажи дату.") : t("Когда заедете, лидер отметит «Живём вместе»."),
+      btn: iAmLeader ? t("Отметить заезд") : t("Смотреть квартиру"), href: iAmLeader ? "#/party" : "#/party/homes", id: iAmLeader ? "ns-stage" : "" };
+  if (stage === "home" || free <= 0)
+    return { icon: "home-search", text: free <= 0 ? t("Пати собрана — пора искать квартиру") : t("Ищете квартиру"),
+      hint: t("ИИ подберёт варианты под бюджет и дорогу каждого. Голосуйте — лидер выбирает."),
+      btn: t("Жильё для пати"), href: "#/party/homes" };
+  return { icon: "users-plus", text: free === 1 ? t("Осталось 1 свободное место — позови соседа") : t("Свободно мест: {x} — позови соседей", { x: free }),
+    hint: t("ИИ подскажет, с кем совместимость пати вырастет. Можно и сразу смотреть квартиры."),
+    btn: t("Кого позвать"), href: "#/party", id: "ns-suggest" };
+}
 
 async function kickMember(uid, name) {
   if (!confirm(t("Удалить {x} из пати? Человек получит уведомление.", { x: name }))) return false;
@@ -229,7 +264,12 @@ async function partyHomes() {
   };
   view.innerHTML = `
   <div class="section-head"><div><a href="#/party" class="muted small"><i class='ti ti-arrow-left' aria-hidden='true'></i> ${t("в лобби")}</a><h2>${t("Жильё для пати")}</h2>
-    <p class="muted small" style="max-width:760px">${t("ИИ учитывает бюджет каждого, дорогу до вуза каждого с его транспортом, сколько человек готовы делить комнату, честность цены, риск мошенничества и посредников. Предлагайте варианты и голосуйте — лидер выбирает.")}</p></div></div>
+    <ol class="how-steps">
+      <li><b>${t("ИИ подобрал")}</b> ${t("квартиры под бюджет и дорогу каждого — смотри ниже")}</li>
+      <li><b>${t("Предложи пати")}</b> ${t("понравившийся вариант")}</li>
+      <li><b>${t("Голосуйте")}</b> <i class='ti ti-thumb-up' aria-hidden='true'></i> / <i class='ti ti-thumb-down' aria-hidden='true'></i></li>
+      <li><b>${t("Лидер выбирает")}</b> ${t("квартиру пати")}</li>
+    </ol></div></div>
   <div class="split">
     <div class="sticky"><div id="map" class="map"></div></div>
     <div class="list">

@@ -300,7 +300,8 @@ PAGES.profile = function (mode) {
       <div class="card profile-card">
         <div class="profile-head">${avatarSVG(me.avatar, { size: 120 })}
           <div><h2>${nameLine(me)}</h2><div class="muted">${me.gender === "ж" ? t("женский") : t("мужской")}, ${me.age} · ${esc(me.origin || "")}</div>
-            <div class="muted small">${esc(me.email)}${me.telegram ? ` · @${esc(me.telegram)}` : ""}</div></div></div>
+            <div class="muted small">${esc(me.email)}${me.telegram ? ` · @${esc(me.telegram)}` : ""}</div>
+            <a class="btn btn-small" href="#/profile/edit" style="margin-top:10px"><i class='ti ti-pencil' aria-hidden='true'></i> ${t("Изменить анкету")}</a></div></div>
         ${profileFacts(me)}
         ${me.verified ? "" : `<p class="notice small"><i class='ti ti-rosette-discount-check' aria-hidden='true'></i> ${t("Галочку «проверен» ставит модератор после проверки студенческого. Документы на сайт не загружаются.")}</p>`}
         <div class="actions-row">

@@ -59,13 +59,15 @@ def demo_login(request: Request, response: Response):
 
     # соседи: самый совместимый и средний — чтобы в лобби было видно и сильную пару, и слабое звено
     others = compat_with(me, pool[pool.id != base["id"]]).sort_values("compatibility", ascending=False)
+    others = others[others["name"] != me["name"]].drop_duplicates("name")  # в демо-пати не должно быть двух «Sana»
     best = others.iloc[0]
     # третий сосед: хорошо подходит мне, но с «лучшим» у него слабее — в лобби будет видно слабое звено (~60–75%)
     rest = others.iloc[1:41]
+    rest = rest[rest["name"] != best["name"]]
     with_best = compat_with(others.loc[[best.name]].iloc[0].to_dict(), rest).compatibility
     weak = pd.concat([rest.compatibility, with_best], axis=1).min(axis=1)
     mid = rest.loc[(weak - 0.68).abs().idxmin()]
-    asker = rest.drop(mid.name).iloc[0]
+    asker = rest[(rest.index != mid.name) & (rest["name"] != best["name"]) & (rest["name"] != mid["name"])].iloc[0]
     pid = db.ex("INSERT INTO parties (name, description, leader_id, size_max, budget_pp, university, district, is_open) "
                 "VALUES (?, ?, ?, 4, ?, ?, ?, 1)",
                 ("Ала-Тоо Squad", "Ищем ещё одного тихого соседа рядом с вузом", uid, int(me["budget"]), uni, me["district"]))

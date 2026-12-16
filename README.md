@@ -1,5 +1,7 @@
 # koshuna
 
+[![tests](https://github.com/Cabbie227/koshuna/actions/workflows/tests.yml/badge.svg)](https://github.com/Cabbie227/koshuna/actions/workflows/tests.yml)
+
 **Собери пати и найди дом вместе.**
 *koshuna* (от кыргызского «кошуна», «сосед») — сообщество студентов Бишкека. Студенты собирают «пати» будущих
 соседей, как лобби в играх, и вместе выбирают жильё. ИИ показывает, насколько люди уживутся, и подбирает квартиру,

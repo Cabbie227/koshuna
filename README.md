@@ -1,5 +1,11 @@
 # koshuna
-
+### Коротко
+- **Проблема:** студентам из регионов и из-за рубежа не по карману снимать жильё одному (квартира от 20 000 сом при бюджете 10–15 тыс.), а соседа и квартиру ищут в Telegram и на lalafo — с мошенниками и посредниками.
+- **Решение:** студенты собирают «пати» будущих соседей, ИИ показывает, кто с кем уживётся, и подбирает квартиру, которая подходит всем.
+- **ИИ:** 6 моделей — совместимость, жильё для пати, честная цена, мошенники, посредники, фильтр чата; каждая сравнена с бейзлайном.
+- **Демо:** [koshuna.onrender.com](https://koshuna.onrender.com) → «Войти как демо-студент»
+- **Команда:** [docs/TEAM.md](docs/TEAM.md)
+- 
 [![tests](https://github.com/Cabbie227/koshuna/actions/workflows/tests.yml/badge.svg)](https://github.com/Cabbie227/koshuna/actions/workflows/tests.yml)
 
 **Собери пати и найди дом вместе.**
@@ -272,4 +278,8 @@ Telegram свой адрес (`RENDER_EXTERNAL_URL`), и в профиле по�
 сообщения в чате пати и в личке, а ещё «хозяин» с мошеннической схемой, которую скрыл ИИ-фильтр чата. Песочницы не видны в поиске людей и удаляются через 12 часов.
 
 ## Стек
-Python · pandas · scikit-learn · FastAPI · PostgreSQL / SQLite · HTML/CSS/JS · Leaflet + OpenStreetMap.
+Python · pandas · scikit-learn · FastAPI · PostgreSQL / SQLite · HTML/CSS/JS · Leaflet + OpenStreetMap.      
+
+
+## Команда
+Роли, план работы и процесс команды — в [docs/TEAM.md](docs/TEAM.md).

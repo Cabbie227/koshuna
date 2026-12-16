@@ -127,8 +127,10 @@ def story(uid: int, user=Depends(auth.current_user)):
     rv = reviews_of(uid, user)
     written = db.q("SELECT COUNT(*) AS n FROM reviews WHERE author_id = ?", (uid,), one=True)["n"]
     days = roommates.lived_together(user["id"], uid) if uid != user["id"] else 0
+    counted = roommates.review_days(user["id"], uid) if days else 0
     return {"reviews": rv, "badges": user_badges(u, rv, written), "stays": roommates.stays(uid),
-            "lived_with_me": days, "can_review": uid != user["id"] and days >= roommates.MIN_DAYS,
+            "lived_with_me": days, "can_review": uid != user["id"] and counted >= roommates.MIN_DAYS,
+            "review_opens": roommates.review_opens(user["id"], uid) if days else None,
             "min_days": roommates.MIN_DAYS, "tags": {"plus": PLUS, "minus": MINUS}}
 
 
@@ -149,7 +151,7 @@ def write_review(uid: int, body: ReviewIn, user=Depends(auth.current_user)):
         raise HTTPException(400, "О себе отзыв не пишут")
     if not user_row(uid):
         raise HTTPException(404, "Пользователь не найден")
-    if roommates.lived_together(user["id"], uid) < roommates.MIN_DAYS:
+    if roommates.review_days(user["id"], uid) < roommates.MIN_DAYS:
         raise HTTPException(403, f"Отзыв может оставить только тот, кто прожил с человеком хотя бы {roommates.MIN_DAYS} дней")
     text = body.body.strip()
     if text:

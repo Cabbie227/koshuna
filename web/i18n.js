@@ -517,4 +517,8 @@ Object.assign(window.EN, {
   "Лидер выбирает": "The leader chooses",
   "квартиру пати": "the party's place",
   "Сначала создай пати или вступи в неё — это во вкладке «Пати»": "Create or join a party first — it's in the “Party” tab",
+  "Отзыв откроется {x}: 14 дней считаем с того дня, когда статус «Живём вместе» отметили на сайте.": "Review opens on {x}: we count 14 days from the day “Living together” was marked on the site.",
+  "Укажи дату заезда — с неё пойдёт счётчик дней и ачивки. Отзывы друг о друге откроются через 2 недели после этой отметки.": "Set the move-in date: the day counter and achievements start from it. Reviews of each other open 2 weeks after you mark it.",
+  "Отзывы соседям откроются через 2 недели после отметки «Живём вместе» на сайте.": "Roommate reviews open 2 weeks after “Living together” is marked on the site.",
+  "Отзывы откроются через 14 дней после отметки «Живём вместе» на сайте.": "Reviews open 14 days after “Living together” is marked on the site.",
 });

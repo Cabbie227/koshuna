@@ -355,14 +355,22 @@ def test_party_life_reviews_and_offers():
     assert {b["key"] for b in p["badges"] if b["earned"]} >= {"full", "home", "month"}
     living = host.get("/api/parties", params={"stage": "living"}).json()["items"]
     assert any(x["id"] == pid for x in living)
-    # отзыв: можно, переписать можно, чужому (не жил вместе) — нельзя, теги только из списка
+    # дата заезда задним числом не даёт права на отзыв: 14 дней считаем от дня отметки на сайте
     body = {"rating": 4, "tags": ["тихий", "платит вовремя", "выдуманный"], "body": "Жили спокойно"}
+    assert mate.post(f"/api/users/{lead.uid}/review", json=body).status_code == 403
+    st = mate.get(f"/api/users/{lead.uid}/story").json()
+    assert not st["can_review"] and st["lived_with_me"] == 40 and st["review_opens"]
+    lead.post("/api/party/stage", json={"stage": "living", "moved_in": (date.today() - timedelta(days=90)).isoformat()})
+    assert not mate.get(f"/api/users/{lead.uid}/story").json()["can_review"]   # правка даты не помогает
+    from server import db as D
+    D.ex("UPDATE roommates SET marked = ? WHERE party_id = ?", ((date.today() - timedelta(days=15)).isoformat(), pid))
+    # прошло 15 дней с отметки — отзыв можно, переписать можно, чужому (не жил вместе) — нельзя, теги только из списка
     assert mate.post(f"/api/users/{lead.uid}/review", json=body).status_code == 200
     assert mate.post(f"/api/users/{lead.uid}/review", json=body | {"rating": 5}).status_code == 200
     st = host.get(f"/api/users/{lead.uid}/story").json()
     assert st["reviews"]["count"] == 1 and st["reviews"]["avg"] == 5 and st["reviews"]["items"][0]["tags"] == ["тихий", "платит вовремя"]
     assert not st["can_review"] and host.post(f"/api/users/{lead.uid}/review", json={"rating": 1}).status_code == 403
-    assert st["stays"][0]["days"] == 40 and st["stays"][0]["until"] is None
+    assert st["stays"][0]["days"] == 90 and st["stays"][0]["until"] is None
     assert any(n["kind"] == "review_new" for n in lead.get("/api/notifications").json()["items"])
     # ушёл из пати — соседство закрыто, но отзыв написать всё ещё можно (жили же)
     mate.post("/api/party/leave")

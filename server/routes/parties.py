@@ -60,6 +60,7 @@ def party_summary(p: dict, viewer=None) -> dict:
             "gender": p.get("gender") or "any",
             "leader_id": p["leader_id"], "compat": compat.get("score"),
             "stage": p.get("stage") or "people", "moved_in": p.get("moved_in"), "days_together": life.party_days(p),
+            "reviews_open": roommates.party_reviews_open(p["id"]) if p.get("stage") == "living" else False,
             "badges": life.party_badges(p, len(members), compat.get("score")),
             "members": [{"id": int(r["id"]), "name": r["name"], "avatar": public_user(r, viewer)["avatar"]}
                         for r in members.to_dict("records")]}

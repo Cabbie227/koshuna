@@ -127,8 +127,8 @@ function nextStep(p, members, requests, iAmLeader) {
   if (stage === "living") {
     const d = p.days_together || 0;
     return { icon: "home-heart", text: t("Вы живёте вместе {x}", { x: daysWord(d) }),
-      hint: d >= 14 ? t("Оставьте друг другу отзывы — они помогут следующим соседям.") : t("Через 2 недели можно будет оставить отзывы соседям."),
-      btn: d >= 14 ? t("К отзывам") : "", href: "#/party", id: "ns-stage" };
+      hint: p.reviews_open ? t("Оставьте друг другу отзывы — они помогут следующим соседям.") : t("Отзывы соседям откроются через 2 недели после отметки «Живём вместе» на сайте."),
+      btn: p.reviews_open ? t("К отзывам") : "", href: "#/party", id: "ns-stage" };
   }
   if (p.chosen_lid)
     return { icon: "trophy", text: t("Квартира выбрана"), hint: iAmLeader ? t("Когда заедете — нажми «Живём вместе» и укажи дату.") : t("Когда заедете, лидер отметит «Живём вместе»."),

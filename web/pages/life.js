@@ -47,7 +47,7 @@ function stageBlock(p, members, iAmLeader) {
     ${badgesRow(p.badges, { all: true })}
     ${p.stage === "living" && members.length > 1 ? `<div class="mates-review">${members.filter((m) => m.id !== S.me.id).map((m) => `
       <a class="btn btn-small btn-ghost" href="#/u/${m.id}/review">${avatarSVG(m.avatar, { size: 22 })} ${t("Отзыв о {x}", { x: esc(m.name) })}</a>`).join("")}
-      <span class="muted small">${t("Отзыв можно оставить через {x} дней совместной жизни.", { x: 14 })}</span></div>` : ""}
+      ${p.reviews_open ? "" : `<span class="muted small">${t("Отзывы откроются через 14 дней после отметки «Живём вместе» на сайте.")}</span>`}</div>` : ""}
   </section>`;
 }
 
@@ -61,7 +61,7 @@ function wireStage(root, p) {
     }
     const today = new Date().toISOString().slice(0, 10);
     modal(`<h2>${t("Живёте вместе?")}</h2>
-      <p class="muted">${t("Укажи дату заезда — с неё пойдёт счётчик дней и ачивки. Через 2 недели соседи смогут оставить друг другу отзывы.")}</p>
+      <p class="muted">${t("Укажи дату заезда — с неё пойдёт счётчик дней и ачивки. Отзывы друг о друге откроются через 2 недели после этой отметки.")}</p>
       <form id="mv"><div class="field"><label for="mv-date">${t("Дата заезда")}</label><input id="mv-date" type="date" max="${today}" value="${p.moved_in || today}" required></div>
       <button class="btn" style="width:100%">${ic("home-heart")} ${t("Мы заехали")}</button></form>`, (m, close) => {
       $("#mv", m).addEventListener("submit", async (e) => {
@@ -88,7 +88,8 @@ async function storyBlock(box, u, openReview = false) {
     ${mine ? "" : s.can_review
       ? `<div class="review-cta"><span>${t("Вы прожили вместе {x}. Как {y} в роли соседа?", { x: daysWord(s.lived_with_me), y: esc(u.name) })}</span>
           <button class="btn btn-small" id="write-review">${ic("star")} ${my ? t("Изменить отзыв") : t("Оставить отзыв")}</button></div>`
-      : `<p class="muted small">${ic("lock")} ${s.lived_with_me ? t("Вы жили вместе {x} — отзыв можно оставить с {y} дней.", { x: daysWord(s.lived_with_me), y: s.min_days })
+      : `<p class="muted small">${ic("lock")} ${s.review_opens ? t("Отзыв откроется {x}: 14 дней считаем с того дня, когда статус «Живём вместе» отметили на сайте.", { x: new Date(s.review_opens).toLocaleDateString(S.lang, { day: "numeric", month: "long" }) })
+        : s.lived_with_me ? t("Вы жили вместе {x} — отзыв можно оставить с {y} дней.", { x: daysWord(s.lived_with_me), y: s.min_days })
         : t("Оставить отзыв может только тот, кто жил с {x} в одной квартире.", { x: esc(u.name) })}</p>`}
     ${rv.items.length ? `<div class="reviews">${rv.items.map((r) => `<article class="review">
         <a href="#/u/${r.author.id}">${avatarSVG(r.author.avatar, { size: 36 })}</a>

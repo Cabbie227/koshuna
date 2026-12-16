@@ -123,7 +123,8 @@ CREATE TABLE IF NOT EXISTS tg_links (
 CREATE TABLE IF NOT EXISTS roommates (                   -- кто с кем жил: пара строк (a→b и b→a) на каждую пару
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     mate_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    party_id INTEGER, party_name TEXT DEFAULT '', since TEXT NOT NULL, until TEXT       -- until пусто — живут вместе сейчас
+    party_id INTEGER, party_name TEXT DEFAULT '', since TEXT NOT NULL, until TEXT,      -- until пусто — живут вместе сейчас
+    marked TEXT          -- день, когда соседство отметили на сайте: от него считаем 14 дней для отзыва
 );
 CREATE INDEX IF NOT EXISTS roommates_user ON roommates(user_id, mate_id);
 CREATE TABLE IF NOT EXISTS reviews (                     -- отзывы о соседе: пишут только те, кто жил с ним
@@ -259,7 +260,7 @@ def random_avatar(rng) -> str:
 NEW_COLUMNS = {"parties": [("gender", "TEXT DEFAULT 'any'"),   # кто может жить в пати: any / м / ж
                            ("stage", "TEXT DEFAULT 'people'"),  # people — ищем соседей, home — ищем квартиру, living — живём
                            ("moved_in", "TEXT")],               # дата заезда (для счётчика «живём вместе N дней»)
-               "roommates": [("party_id", "INTEGER")],
+               "roommates": [("party_id", "INTEGER"), ("marked", "TEXT")],
                "listings": [("address", "TEXT DEFAULT ''"), ("max_people", "INTEGER"),
                             ("utilities", "INTEGER DEFAULT 0"), ("deposit", "INTEGER DEFAULT 0")]}
 

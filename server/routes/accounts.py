@@ -7,7 +7,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from models import matching
 from models import party as party_ai
 from server import auth, db
-from server.schemas import LoginIn, ProfileIn, RegisterIn
+from server.schemas import EmailIn, LoginIn, ProfileIn, RegisterIn
 from server.state import drop_user_listings, engine, friend_ids, party_of, public_user, users_df
 
 router = APIRouter(prefix="/api")
@@ -16,6 +16,14 @@ router = APIRouter(prefix="/api")
 def _check_uni(uni: str):
     if uni not in set(engine.unis.university):
         raise HTTPException(422, "Неизвестный университет")
+
+
+@router.post("/auth/check-email")
+def check_email(body: EmailIn):
+    """Первый шаг регистрации: сразу сказать, если почта с ошибкой или уже занята, а не на последнем шаге."""
+    if db.q("SELECT id FROM users WHERE email = ?", (body.email.lower(),), one=True):
+        raise HTTPException(409, "Эта почта уже зарегистрирована — войдите")
+    return {"ok": True}
 
 
 @router.post("/auth/register")

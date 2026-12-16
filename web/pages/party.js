@@ -12,7 +12,7 @@ function partyCard(p, { action = true } = {}) {
     <div class="mini-lobby">${p.members.map((m) => `<a href="#/u/${m.id}" title="${esc(m.name)}">${avatarSVG(m.avatar, { size: 40 })}</a>`).join("")}
       ${Array.from({ length: Math.min(free, 6) }, () => `<span class="slot-mini">+</span>`).join("")}</div>
     ${action ? `<div class="actions-row"><button class="btn btn-small" data-request="${p.id}" ${p.is_demo || !free ? "disabled" : ""}>${t("Попроситься")}</button>
-      <button class="btn btn-small btn-ghost" data-share-party="${p.id}">${t("Отправить")}</button></div>` : ""}
+      <button class="btn btn-small btn-ghost" data-share-party="${p.id}">${t("Отправить в чат")}</button></div>` : ""}
   </article>`;
 }
 
@@ -197,7 +197,8 @@ async function noParty(L0) {
   <div class="lobby">
     <section class="lobby-intro"><h1 class="party-name">${t("Лобби")}</h1>
       <p>${t("Ты пока не в пати. Создай свою или вступи в открытую — ИИ покажет, насколько ты впишешься.")}</p>
-      <button class="btn btn-big" id="create" style="margin-top:18px"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Создать пати")}</button></section>
+      <div class="actions-row" style="margin-top:18px"><button class="btn btn-big" id="create"><i class='ti ti-users-group' aria-hidden='true'></i> ${t("Создать пати")}</button>
+        <a class="btn btn-big btn-ghost" href="#open-parties" id="to-open"><i class='ti ti-search' aria-hidden='true'></i> ${t("Найти открытую пати")}</a></div></section>
     ${tunduk([{ id: S.me.id, name: S.me.name, avatar: S.me.avatar, note: t("ждёт команду") }, null, null, null], [], null)}
     <div></div>
   </div>
@@ -205,10 +206,11 @@ async function noParty(L0) {
   ${L0.invites.length ? `<h2>${t("Тебя зовут")}</h2><div class="parties">${L0.invites.map((inv) => `
     <div>${partyCard(inv.party, { action: false })}<div class="actions-row" style="margin-top:-6px">
       <button class="btn btn-small" data-ans="${inv.id}/accept">${t("Принять")}</button><button class="btn btn-small btn-ghost" data-ans="${inv.id}/decline">${t("Отклонить")}</button></div></div>`).join("")}</div>` : ""}
-  <div class="section-head"><h2>${t("Открытые пати")}</h2>
+  <div class="section-head" id="open-parties"><h2>${t("Открытые пати")}</h2>
     <div class="seg"><button class="on" data-scope="open">${t("Все")}</button><button data-scope="uni">${t("Мой вуз")}</button></div></div>
   <div class="parties" id="parties"><div class="spinner"></div></div>`;
   $("#create").addEventListener("click", () => partyForm(null));
+  $("#to-open").addEventListener("click", (e) => { e.preventDefault(); $("#open-parties").scrollIntoView({ behavior: "smooth" }); });
   $$("[data-invite-slot]").forEach((b) => b.addEventListener("click", () => partyForm(null)));
   $$("[data-ans]").forEach((b) => b.addEventListener("click", async () => { await act(() => post(`/api/party-invites/${b.dataset.ans}`)); router(); }));
   const load = async (scope) => {

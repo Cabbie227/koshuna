@@ -106,6 +106,9 @@ function chips(id, label, options, selected) {
 }
 const SHOW = {
   som: (v) => som(v), hour: (v) => hour(+v), five: (v) => `${v}/5`,
+  clean: (v) => [t("не важна"), t("не очень"), t("средне"), t("важна"), t("очень важна")][v - 1],
+  guests: (v) => [t("почти никогда"), t("редко"), t("иногда"), t("часто"), t("постоянно")][v - 1],
+  noise: (v) => [t("очень тихий"), t("тихий"), t("средний"), t("шумный"), t("очень шумный")][v - 1],
   share: (v) => ({ 1: t("один в комнате"), 2: t("вдвоём"), 3: t("втроём") })[v],
 };
 function wireForm(root) {
@@ -133,9 +136,9 @@ const STEPS = [
   { title: "Анкета совместимости", html: (p) => `
     <p class="muted small">${t("Эти ответы ИИ сравнивает с другими людьми. Чем честнее — тем точнее подбор.")}</p>
     ${rng("f-bed", "Во сколько ложусь спать", 21, 28, 1, p.bedtime, "hour")}
-    <div class="row">${rng("f-clean", "Насколько важна чистота", 1, 5, 1, p.cleanliness, "five")}
-      ${rng("f-guests", "Как часто зову гостей", 1, 5, 1, p.guests, "five")}</div>
-    ${rng("f-noise", "Насколько шумный образ жизни", 1, 5, 1, p.noise, "five")}
+    <div class="row">${rng("f-clean", "Насколько важна чистота", 1, 5, 1, p.cleanliness, "clean")}
+      ${rng("f-guests", "Как часто зову гостей", 1, 5, 1, p.guests, "guests")}</div>
+    ${rng("f-noise", "Насколько шумный образ жизни", 1, 5, 1, p.noise, "noise")}
     <div class="row"><div class="field"><label class="check"><input type="checkbox" id="f-smoke" ${p.smoking ? "checked" : ""}>${t("Я курю")}</label></div>
       <div class="field"><label class="check"><input type="checkbox" id="f-oksmoke" ${p.ok_with_smoking ? "checked" : ""}>${t("Нормально, если сосед курит")}</label></div></div>
     ${chips("f-langs", "Языки", S.meta.languages, p.languages)}
@@ -221,7 +224,7 @@ PAGES.register = function () {
           <div class="seg seg-wide" id="r-pgender" role="radiogroup">${[["same", ""], ["any", "Неважно"]].map(([v, l]) =>
             `<button type="button" role="radio" data-v="${v}" class="${p.pref_gender === v ? "on" : ""}" aria-checked="${p.pref_gender === v}">${l ? t(l) : ""}</button>`).join("")}</div>
           <div class="hint">${t("Людей другого пола не будем предлагать в соседи. Поменять можно в профиле.")}</div></div>
-        <p class="notice green small"><i class='ti ti-lock' aria-hidden='true'></i> ${t("Пароль хранится только как хэш (scrypt). Пол и возраст — только для фильтров, которые ты сам включишь.")}</p>`
+        <p class="notice green small"><i class='ti ti-lock' aria-hidden='true'></i> ${t("Пароль хранится так, что его не видим даже мы. Пол и возраст нужны только для подбора соседей.")}</p>`
         : REG[step - 1].html(p, true)}
         <div class="wizard-nav">
           ${step ? `<button type="button" class="btn btn-ghost" id="back"><i class='ti ti-arrow-left' aria-hidden='true'></i> ${t("Назад")}</button>` : `<a href="#/login" class="muted small">${t("Уже есть аккаунт? Войти")}</a>`}
@@ -230,6 +233,7 @@ PAGES.register = function () {
       </form>
     </div>`;
     wireForm(view);
+    window.scrollTo(0, 0);
     // «Только с девушками / парнями» — подпись зависит от выбранного пола
     const sameLabel = () => { const b = $('#r-pgender [data-v="same"]'); if (b) b.textContent = t($("#r-gender").value === "ж" ? "Только с девушками" : "Только с парнями"); };
     if (step === 0) {
@@ -247,9 +251,17 @@ PAGES.register = function () {
         gender: $("#r-gender").value, age: +$("#r-age").value });
       else Object.assign(p, collectProfile(p));
       if (step === 2 && !p.languages.length) return toast(t("Выберите хотя бы один язык"), true);
+      if (step === 0) {  // почту проверяем сразу, а не на последнем шаге
+        try { await post("/api/auth/check-email", { email: p.email }); }
+        catch (err) { toast(err.message, true); $("#r-email").focus(); return; }
+      }
       if (step < titles.length - 1) { step++; draw(); return; }
       await act(async () => {
-        await post("/api/auth/register", p);
+        try { await post("/api/auth/register", p); }
+        catch (err) {  // ошибка в почте или пароле — вернуть на первый шаг, где их можно исправить
+          if (/почт|Пароль|email|password/i.test(err.message)) { step = 0; draw(); }
+          throw err;
+        }
         await loadMe();
         toast(t("Добро пожаловать! Аватар и «о себе» можно настроить в профиле."));
         go("#/party");

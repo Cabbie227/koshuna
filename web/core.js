@@ -39,7 +39,12 @@ async function api(path, opts = {}) {
   if (method === "GET" && nav !== S.nav) throw Object.assign(new Error("stale"), { stale: true });
   if (!res.ok) {
     let msg = data.detail;
-    if (Array.isArray(msg)) msg = msg.map((d) => `${t(FIELD_NAMES[d.loc?.slice(-1)[0]] || d.loc?.slice(-1)[0])}: ${d.msg}`).join("; ");
+    if (Array.isArray(msg)) msg = msg.map((d) => {
+      const f = d.loc?.slice(-1)[0];
+      if (f === "email") return t("Проверь адрес почты — похоже, в нём ошибка");
+      if (f === "password") return t("Пароль должен быть не короче 8 символов");
+      return `${t(FIELD_NAMES[f] || f)}: ${t("проверь значение")}`;
+    }).join("; ");
     const err = new Error(t(msg || "Что-то пошло не так"));
     err.status = res.status;
     throw err;

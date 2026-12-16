@@ -61,6 +61,10 @@ class RegisterIn(ProfileIn):
     password: str = Field(min_length=8, max_length=128)
 
 
+class EmailIn(BaseModel):
+    email: EmailStr
+
+
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(max_length=128)

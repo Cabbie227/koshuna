@@ -702,3 +702,4 @@ table.t th { color: var(--muted); font-weight: 600; }
   display: grid; place-items: center; background: var(--ochre); color: #14213D; font-weight: 700; font-size: .75rem; }
 .how-steps b { color: var(--ink); }
 @media (max-width: 640px) { .split .sticky #map.map { height: 240px; min-height: 240px; } }
+@media (max-width: 520px) { .auth .row { grid-template-columns: 1fr; } }

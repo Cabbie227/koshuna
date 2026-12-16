@@ -218,7 +218,7 @@ function partyRow(p, inParty) {
       ${p.description && p.description !== "Демо-пати" ? `<p class="text">${esc(p.description)}</p>` : ""}
       ${badgesRow(p.badges)}
       <div class="actions-row">${main}${leaderBtn}
-        <button class="btn btn-small btn-quiet" data-share-party="${p.id}">${ic("send")} ${t("Отправить")}</button></div>
+        <button class="btn btn-small btn-quiet" data-share-party="${p.id}">${ic("send")} ${t("Отправить в чат")}</button></div>
     </div>
     ${p.stage === "people" && p.my_fit != null ? `<div class="score-col" style="color:${compatColor(p.my_fit)}"><b>${pct(p.my_fit)}</b><small>${t("с тобой")}</small></div>`
       : p.stage === "living" && p.days_together != null ? `<div class="score-col days-col"><b>${p.days_together}</b><small>${t("дней вместе")}</small></div>` : "<span></span>"}

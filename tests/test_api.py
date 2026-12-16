@@ -41,6 +41,10 @@ def test_auth(users):
     assert me["name"] == "Назар" and me["is_moderator"] == 1 and "password_hash" not in me
     r = TestClient(app).post("/api/auth/register", json=BASE | {"name": "Икс", "email": "nazar@test.kg", "password": "12345678"})
     assert r.status_code == 409
+    # первый шаг регистрации: занятая почта и почта с ошибкой видны сразу
+    assert c.post("/api/auth/check-email", json={"email": "Nazar@test.kg"}).status_code == 409
+    assert c.post("/api/auth/check-email", json={"email": "not-an-email"}).status_code == 422
+    assert c.post("/api/auth/check-email", json={"email": "fresh@test.kg"}).json() == {"ok": True}
     c.post("/api/auth/logout")
     assert c.get("/api/me").json()["user"] is None
 
